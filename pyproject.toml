@@ -1,0 +1,38 @@
+[project]
+name = "engine-maintenance"
+version = "0.1.0"
+description = "Aircraft engine predictive maintenance for MIT 15.774"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "click>=8.2,<9",
+    "numpy>=2,<3",
+    "pandas>=2.2,<3",
+    "pyarrow>=18,<25",
+    "rich>=14,<16",
+]
+
+[project.scripts]
+engine-maintenance = "engine_maintenance.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.7,<0.10"]
+build-backend = "uv_build"
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
