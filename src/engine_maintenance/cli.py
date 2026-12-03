@@ -8,6 +8,7 @@ from zipfile import BadZipFile
 import click
 from rich import box
 from rich.console import Console
+from rich.progress import track
 from rich.table import Table
 from rich.text import Text
 
@@ -95,6 +96,134 @@ def prepare_data(context: Context, summary: bool) -> None:
             raise click.ClickException(
                 f"Could not summarize prepared tables: {exc}"
             ) from exc
+
+
+class _WildcardIntRange(click.ParamType):
+    name = "integer or *"
+
+    def __init__(self, minimum: int, maximum: int | None = None) -> None:
+        self.range = click.IntRange(minimum, maximum)
+
+    def convert(
+        self, value: str | int, param: click.Parameter | None, ctx: click.Context | None
+    ) -> int | None:
+        if value == "*":
+            return None
+        try:
+            number = int(value)
+        except ValueError:
+            self.fail(f"{value!r} is not an integer or '*'", param, ctx)
+        return self.range.convert(number, param, ctx)
+
+
+@main.command("audit-data")
+@click.option("--lifetimes", is_flag=True, help="Plot fit-engine lifetimes by subset.")
+@click.option(
+    "--format",
+    "plot_format",
+    type=click.Choice(("png", "pdf", "svg"), case_sensitive=False),
+    default="png",
+    show_default=True,
+    help="File format for all requested plots.",
+)
+@click.option(
+    "--sensor",
+    "sensors",
+    type=(
+        click.Choice(("FD001", "FD002", "FD003", "FD004", "*"), case_sensitive=False),
+        _WildcardIntRange(1),
+        _WildcardIntRange(1, 21),
+    ),
+    multiple=True,
+    metavar="SUBSET ENGINE_ID SENSOR_NUMBER",
+    help="Plot fit-engine sensors. Use quoted '*' in any position, or repeat this option.",
+)
+@pass_context
+def audit_data(
+    context: Context,
+    lifetimes: bool,
+    plot_format: str,
+    sensors: tuple[tuple[str, int | None, int | None], ...],
+) -> None:
+    """Audit fit-engine readings and optionally save exploratory plots."""
+    import pandas as pd
+
+    from .validation import (
+        audit_sensors,
+        expand_sensor_specs,
+        save_lifetime_plot,
+        save_sensor_plot,
+    )
+
+    console = Console()
+    plots = []
+    try:
+        fit = pd.read_parquet(
+            context.data_dir / "train_cycles.parquet",
+            filters=[("partition", "==", "fit")],
+        )
+        inventory = pd.read_csv(
+            context.data_dir / "subset_inventory.csv", index_col="subset"
+        )
+        regimes = inventory["operating_conditions"]
+        if not isinstance(regimes, pd.Series):
+            raise ValueError(
+                "Expected one operating_conditions column in the subset inventory."
+            )
+        audit = audit_sensors(fit, regimes)
+        selections = expand_sensor_specs(fit, sensors) if sensors else []
+        if lifetimes:
+            path = context.data_dir / f"engine_lifetimes.{plot_format}"
+            save_lifetime_plot(fit, path, seed=context.settings.seed)
+            plots.append(path)
+        bulk = len(selections) > 10
+        for subset, engine_id, sensor in (
+            track(selections, description="Plotting sensors", console=console)
+            if bulk
+            else selections
+        ):
+            path = (
+                context.data_dir
+                / f"{subset}_engine_{engine_id}_sensor_{sensor:02d}.{plot_format}"
+            )
+            save_sensor_plot(
+                fit, path, subset=subset, engine_id=engine_id, sensor=sensor
+            )
+            if not bulk:
+                plots.append(path)
+    except FileNotFoundError as exc:
+        raise click.ClickException(f"{exc}. Run prepare-data first.") from exc
+    except (OSError, ValueError, KeyError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    table = Table(title="Fit-engine sensor audit", box=box.SIMPLE_HEAVY)
+    table.add_column("Subset", style="cyan")
+    table.add_column("Regimes", justify="right")
+    table.add_column("Flat", justify="right")
+    table.add_column("Flat sensors", overflow="fold")
+    table.add_column("Flagged", justify="right")
+    table.add_column("Assessed", justify="right")
+    table.add_column("Flagged %", justify="right")
+    for subset, regimes, flat_count, flat, flagged, assessed, pct in audit.itertuples(
+        name=None
+    ):
+        table.add_row(
+            str(subset),
+            str(regimes),
+            str(flat_count),
+            str(flat),
+            f"{flagged:,}",
+            f"{assessed:,}",
+            "—" if pd.isna(pct) else f"{pct:.2f}%",
+        )
+    console.print(table)
+    console.print("Flagged readings are not removed.")
+    for path in plots:
+        console.print(Text.assemble(("Wrote", "green"), " ", str(path)))
+    if bulk:
+        console.print(
+            f"Wrote {len(selections):,} sensor plots in", Text(str(context.data_dir))
+        )
 
 
 def _show_subset_inventory(console: Console, path: Path) -> None:

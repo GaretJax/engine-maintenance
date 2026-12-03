@@ -15,11 +15,12 @@ from .settings import Settings, load_settings
 ARCHIVE_NAME = "CMAPSSData.zip"
 SUBSETS = ("FD001", "FD002", "FD003", "FD004")
 KEY = ["subset", "engine_id"]
+SENSORS = [f"sensor_{i:02d}" for i in range(1, 22)]
 FIELDS = [
     "engine_id",
     "cycle",
     *(f"setting_{i}" for i in range(1, 4)),
-    *(f"sensor_{i:02d}" for i in range(1, 22)),
+    *SENSORS,
 ]
 
 
