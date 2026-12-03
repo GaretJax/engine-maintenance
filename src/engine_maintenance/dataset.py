@@ -126,15 +126,19 @@ def make_engine_splits(
     """Assign reproducible training partitions and planned inspection cycles.
 
     Args:
-        train: Cycle-level training table containing subset and engine ID columns.
+        train: Cycle-level training table containing subset, engine ID, and cycle.
         settings: Seed and inclusive inspection cycle bounds.
 
     Returns:
-        One row per training engine. Fit engines have no planned inspection.
+        One row per training engine, including its failure cycle. For calibration
+        and validation engines, a draw enters the cohort only if its inspection
+        cycle is strictly before failure. Fit engines have no draw or cohort flag.
     """
     parts = []
     for k, subset in enumerate(SUBSETS):
-        ids = np.sort(train.loc[train["subset"].eq(subset), "engine_id"].unique())
+        subset_cycles = train.loc[train["subset"].eq(subset)]
+        failure_cycles = subset_cycles.groupby("engine_id", sort=True)["cycle"].max()
+        ids = failure_cycles.index.to_numpy()
         permuted = np.random.default_rng(settings.seed + k).permutation(ids)
         n = round(0.20 * len(ids))
         roles = pd.Series(
@@ -144,6 +148,7 @@ def make_engine_splits(
         roles.loc[permuted[n : 2 * n]] = "validation"
         part = roles.reset_index()
         part.insert(0, "subset", subset)
+        part["cycles_to_failure"] = failure_cycles.to_numpy()
         part["inspection_cycle"] = pd.Series(pd.NA, index=part.index, dtype="Int64")
         planned = part["partition"].ne("fit")
         part.loc[planned, "inspection_cycle"] = np.random.default_rng(
@@ -153,6 +158,7 @@ def make_engine_splits(
             settings.inspection_max + 1,
             size=int(planned.sum()),
         )
+        part["in_cohort"] = part["inspection_cycle"].lt(part["cycles_to_failure"])
         parts.append(part)
     return pd.concat(parts, ignore_index=True)
 
