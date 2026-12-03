@@ -98,6 +98,66 @@ def prepare_data(context: Context, summary: bool) -> None:
             ) from exc
 
 
+@main.command("build-cohort")
+@pass_context
+def build_inspection_cohort(context: Context) -> None:
+    """Draw inspections and save the eligible calibration and validation rows."""
+    from .cohort import build_cohort
+
+    try:
+        paths = build_cohort(context.data_dir, context.settings)
+    except FileNotFoundError as exc:
+        raise click.ClickException(f"{exc}. Run prepare-data first.") from exc
+    except (OSError, ValueError, KeyError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    console = Console()
+    console.print(
+        f"Inspection limits: {context.settings.inspection_min:,}–"
+        f"{context.settings.inspection_max:,} cycles (inclusive)"
+    )
+    _show_cohort_stats(console, paths[0])
+    for path in paths:
+        console.print(Text.assemble(("Wrote", "green"), " ", str(path)))
+
+
+def _show_cohort_stats(console: Console, draws_path: Path) -> None:
+    import pandas as pd
+
+    from .cohort import DEVELOPMENT_ROLES
+
+    draws = pd.read_csv(draws_path)
+    table = Table(title="Inspection cohort selection", box=box.SIMPLE_HEAVY)
+    table.add_column("Partition", style="cyan")
+    table.add_column("Subset")
+    for heading in ("Drawn", "Selected", "Excluded", "Selected %"):
+        table.add_column(heading, justify="right")
+
+    def add_row(
+        partition: str, subset: str, group: pd.DataFrame, *, total: bool = False
+    ) -> None:
+        drawn = len(group)
+        selected = int(group["in_cohort"].to_numpy().sum())
+        table.add_row(
+            partition,
+            subset,
+            f"{drawn:,}",
+            f"{selected:,}",
+            f"{drawn - selected:,}",
+            f"{selected / drawn:.1%}" if drawn else "—",
+            style="bold" if total else None,
+        )
+
+    for partition in DEVELOPMENT_ROLES:
+        group = draws.loc[draws["partition"].eq(partition)]
+        add_row(partition.capitalize(), "All", group, total=True)
+        for subset, subset_draws in group.groupby("subset", sort=True):
+            add_row("", str(subset), subset_draws)
+        table.add_section()
+    add_row("Total", "All", draws, total=True)
+    console.print(table)
+
+
 class _WildcardIntRange(click.ParamType):
     name = "integer or *"
 

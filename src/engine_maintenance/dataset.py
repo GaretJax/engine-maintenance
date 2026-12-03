@@ -124,16 +124,14 @@ def read_cycles(bundle: ZipFile, kind: str) -> pd.DataFrame:
 def make_engine_splits(
     train: pd.DataFrame, settings: Settings = Settings()
 ) -> pd.DataFrame:
-    """Assign reproducible training partitions and planned inspection cycles.
+    """Assign reproducible training partitions at the engine level.
 
     Args:
         train: Cycle-level training table containing subset, engine ID, and cycle.
-        settings: Seed and inclusive inspection cycle bounds.
+        settings: Random seed for partition assignment.
 
     Returns:
-        One row per training engine, including its failure cycle. For calibration
-        and validation engines, a draw enters the cohort only if its inspection
-        cycle is strictly before failure. Fit engines have no draw or cohort flag.
+        One row per training engine with its partition and failure cycle.
     """
     parts = []
     for k, subset in enumerate(SUBSETS):
@@ -150,16 +148,6 @@ def make_engine_splits(
         part = roles.reset_index()
         part.insert(0, "subset", subset)
         part["cycles_to_failure"] = failure_cycles.to_numpy()
-        part["inspection_cycle"] = pd.Series(pd.NA, index=part.index, dtype="Int64")
-        planned = part["partition"].ne("fit")
-        part.loc[planned, "inspection_cycle"] = np.random.default_rng(
-            settings.seed + 1000 + k
-        ).integers(
-            settings.inspection_min,
-            settings.inspection_max + 1,
-            size=int(planned.sum()),
-        )
-        part["in_cohort"] = part["inspection_cycle"].lt(part["cycles_to_failure"])
         parts.append(part)
     return pd.concat(parts, ignore_index=True)
 
