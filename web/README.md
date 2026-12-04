@@ -1,0 +1,64 @@
+# Engine Maintenance Explorer (web)
+
+A static TypeScript app for exploring the snapshot: pick a shop-floor model, prices, shop-floor parameters and a forecaster, then simulate the maintenance replay in the browser. Models are pre-computed by the Python CLI and frozen; the shop floor is re-simulated live for every change. No server is needed.
+
+Stack: React 19, Vite, Tailwind CSS 4, ECharts, zustand, and HiGHS (WebAssembly) for the hindsight LP bound.
+
+## Quick start
+
+```sh
+cd web
+npm ci
+npm run dev        # http://localhost:5173
+npm run build      # static site in web/dist (relative paths, any static host)
+npm test           # bit-exact parity with the Python replay
+npm run typecheck
+```
+
+`web/public/data/` holds the exported snapshot and is committed. Regenerate it after changing models, calibration or `[maintenance]` settings:
+
+```sh
+uv run --locked engine-maintenance --settings settings.toml export-web
+```
+
+The default output is `web/public/data` beside `settings.toml`; `--output DIR` writes elsewhere.
+
+## What is exported
+
+| File | Contents |
+| --- | --- |
+| `manifest.json` | Version, risk horizon, seed, replications, models, policies, default scenario and prices, sweep search space, and the CLI's exploratory-limitation text |
+| `replay.json` | The 132 validation engines (subset, id, start age, failure cycle) and the CLI's reference duration draws |
+| `risks.f64` | Calibrated `H`-cycle failure probabilities, float64 `[model][elapsed cycle][engine]`, NaN when not operating |
+| `rul.f32` | Point RUL forecasts, same layout, float32 |
+| `histories.f32` | Raw and normalized sensor histories of the replay engines, with offsets in the manifest |
+| `models.json` | Features, importances (forest impurity, ridge coefficients) and hyperparameters per model and subset |
+| `tables/*.json` | CLI reports in column form `{columns, data}` |
+
+## How the simulation matches the CLI
+
+`src/sim/` is a port of `engine_maintenance.maintenance` and the replay helpers:
+
+- `rng.ts` reproduces NumPy's `SeedSequence`, `PCG64`, bounded integers and `permutation`, so paired duration draws and the random-slots lottery match the CLI draw for draw.
+- `simulate.ts` follows the Python order of operations exactly. Optimized dispatch uses the exact highest-gain prefix (all job costs are equal within a dispatch), with branch and bound as a fallback for unequal costs.
+- `hindsight.ts` builds the same LP and solves it with HiGHS.
+
+`tests/parity.test.ts` checks this against fixtures from `scripts/make_fixtures.py` and the snapshot: all 570 `maintenance_runs` rows, the replication-1 job log, all 776 sweep configurations (7,760 runs) and the hindsight bounds. A replay of 132 engines over 100 cycles takes about 1.4 ms.
+
+## App structure
+
+| Path | Role |
+| --- | --- |
+| `src/state/store.ts` | Working scenario, baseline choice, and named scenarios persisted in `localStorage` |
+| `src/analysis/` | Scenario ↔ simulator mapping, baselines, grid enumeration |
+| `src/workers/` | Web Worker pool with chunked jobs, progress and cancellation; falls back to the main thread if workers are unavailable |
+| `src/tabs/` | Business tabs (pipeline, studio, landscape, optimizer, my scenarios) and data-science tabs (data, models, forecasts, CLI snapshot, caveats) |
+| `src/charts/` | Shop-floor graphics: bay Gantt, bay board, fleet heatmap, state area, outcome Sankey |
+
+## Comparison rules
+
+A shop-floor model (schedule, dispatch, bay reservation and assumptions) together with a price set is a *lens*: an alternative view of reality. The app never ranks lenses against each other. Inside a lens, shop-floor parameters and the forecaster are the variables to compare and optimize. Saved scenarios and baselines from another lens are shown but disabled for comparison.
+
+The CLI's warnings are kept next to the numbers they qualify: the replay fleet was also used for selection, so results are exploratory and optimistic (winner's curse). The hindsight bound is a cost bound only, valid for rolling/shared dispatch without grounding.
+
+Binary arrays are also served as `<name>.wasm` by hosts that only accept standard web media types; the data loader tries that name when the plain one fails.

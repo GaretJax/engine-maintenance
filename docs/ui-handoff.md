@@ -1,6 +1,6 @@
 # Web UI handoff
 
-No web server, endpoint, or browser application is implemented in this repository. The committed inputs and outputs let a UI agent build the first views without retraining. This document proposes the boundary between the browser and the existing Python library; [artifact schemas](artifacts.md) describe what is already available.
+A static browser app now lives in [`web/`](../web/README.md). It takes a different route from the service boundary proposed below: `export-web` precomputes the forecasters' risk arrays once, and a TypeScript port of the replay (tested bit-exact against the CLI) re-simulates the shop floor in the browser, with no server. The guidance below still describes the rules the app follows and remains the reference for a Python-service design; [artifact schemas](artifacts.md) describe the CLI outputs.
 
 ## Views and controls
 

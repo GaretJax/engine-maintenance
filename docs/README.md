@@ -11,5 +11,6 @@ This is the implementation guide for the MIT 15.774 C-MAPSS project. The Python 
 | Every shipped data file, row counts, columns, and join keys | [Artifact catalog](artifacts.md) |
 | What the UI can read or compute, and where the existing API stops | [UI handoff](ui-handoff.md) |
 | Observed within-scenario comparisons on the snapshot fleet | [Exploratory sweep results](maintenance-sweep-results.md) |
+| The static browser app and its data export | [Web explorer](../web/README.md) |
 
 Use the committed snapshot to start exploring immediately. To regenerate it, use the [pipeline](pipeline.md) with an isolated `data_dir`. The downloaded source ZIP is deliberately not versioned; only `prepare-data` needs it. Joblib artifacts are executable on deserialization: load only trusted local copies in the locked Python environment, never files supplied by UI users.

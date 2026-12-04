@@ -1,0 +1,418 @@
+/** Fixed shop-floor model, prices and forecaster → search shop-floor parameters. */
+import { useMemo, useRef, useState } from "react";
+import { type GridSpec, enumerateGrid, parseList, range } from "../analysis/grid";
+import { describeParams, findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
+import { EChart, type EChartsOption } from "../components/EChart";
+import { useScenarioErrors } from "../components/Sidebar";
+import { Badge, Button, Card, Caveat, DataTable, Field, Kpi, NumberInput, PageHeader, Progress, Stat } from "../components/ui";
+import { useData } from "../data/DataContext";
+import { applicableParams } from "../sim/config";
+import { type CaseResult, paretoMask, runCase } from "../sim/run";
+import type { Params } from "../sim/types";
+import { useStore } from "../state/store";
+import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, fmt } from "../theme";
+import { CancelledError } from "../workers/pool";
+
+interface Evaluated {
+  index: number;
+  params: Params;
+  result: CaseResult;
+  feasible: boolean;
+  frontier: boolean;
+}
+
+interface Constraints {
+  maxMeanFailures: number | null;
+  maxBays: number | null;
+  maxWorstFailures: number | null;
+  minActivePct: number | null;
+}
+
+const fmtList = (v: (number | null)[]) => v.map((x) => (x === null ? "∞" : String(x))).join(", ");
+
+function RangeInput({ label, value, onChange, step, hint }: { label: string; value: [number, number, number]; onChange: (v: [number, number, number]) => void; step: number; hint?: string }) {
+  return (
+    <Field label={label} hint={hint}>
+      <div className="grid grid-cols-3 gap-1">
+        {(["from", "to", "step"] as const).map((k, i) => (
+          <div key={k} className="relative">
+            <NumberInput value={value[i]} step={step} min={0} onChange={(v) => onChange(value.map((x, j) => (j === i ? v : x)) as [number, number, number])} />
+            <span className="pointer-events-none absolute right-6 top-1.5 text-[10px] text-slate-400">{k}</span>
+          </div>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+export function OptimizerTab() {
+  const { bundle, pool } = useData();
+  const { scenario, setParams, saveAs, setTab } = useStore();
+  const errors = useScenarioErrors();
+  const m = bundle.manifest;
+  const policy = findPolicy(bundle, scenario.policy);
+  const use = applicableParams(policy);
+
+  const [bays, setBays] = useState<[number, number, number]>([4, 15, 1]);
+  const [shares, setShares] = useState("50, 60, 70, 80, 90");
+  const [rr, setRr] = useState<[number, number, number]>([0.05, 0.6, 0.05]);
+  const [ur, setUr] = useState<[number, number, number]>([0.5, 0.95, 0.05]);
+  const [budgets, setBudgets] = useState("20, 40, 60, 80, 120, ∞");
+  const [constraints, setConstraints] = useState<Constraints>({ maxMeanFailures: null, maxBays: null, maxWorstFailures: null, minActivePct: null });
+  const [failCapFromCurrent, setFailCapFromCurrent] = useState(true);
+  const [state, setState] = useState<{ running: boolean; done: number; total: number; error?: string }>({ running: false, done: 0, total: 0 });
+  const [results, setResults] = useState<{ key: string; items: { params: Params; result: CaseResult }[]; seconds: number } | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  const spec: GridSpec = {
+    bays: range(bays[0], bays[1], bays[2]).map(Math.round),
+    regularShares: parseList(shares).filter((v): v is number => v !== null && v >= 0 && v <= 100).map(Math.round),
+    regularRisks: range(rr[0], rr[1], rr[2]).filter((v) => v >= 0 && v <= 1),
+    urgentRisks: range(ur[0], ur[1], ur[2]).filter((v) => v >= 0 && v <= 1),
+    budgets: parseList(budgets, true).filter((v) => v === null || v >= 0),
+  };
+  const grid = useMemo(() => enumerateGrid(policy, spec, scenario.params), [policy, JSON.stringify(spec), scenario.params]); // eslint-disable-line react-hooks/exhaustive-deps
+  const runs = grid.length * scenario.assumptions.replications;
+  const estSeconds = (runs * (policy.preventive_rule === "optimize" ? 3 : 1.6)) / 1000 / pool.size;
+  const lensKey = JSON.stringify([scenario.policy, scenario.model, scenario.assumptions, scenario.costs]);
+
+  // Current configuration, always evaluated on the main thread for reference.
+  const current = useMemo(() => {
+    if (errors.length) return null;
+    return runCase(bundle.replay, scenarioConfig(scenario), policy, modelIndex(bundle, scenario.model));
+  }, [bundle, scenario, policy, errors.length]);
+
+  const run = async () => {
+    abort.current?.abort();
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    setState({ running: true, done: 0, total: grid.length });
+    const t0 = performance.now();
+    try {
+      const mi = modelIndex(bundle, scenario.model);
+      const out = await pool.runCases(
+        grid.map((p) => ({ config: scenarioConfig(scenario, p), policy, modelIndex: mi })),
+        { signal: ctrl.signal, onProgress: (done, total) => setState({ running: true, done, total }) },
+      );
+      setResults({ key: lensKey, items: grid.map((params, k) => ({ params, result: out[k] })), seconds: (performance.now() - t0) / 1000 });
+      setState({ running: false, done: grid.length, total: grid.length });
+    } catch (e) {
+      setState({ running: false, done: 0, total: 0, error: e instanceof CancelledError ? "Cancelled." : String((e as Error).message) });
+    }
+  };
+
+  const stale = results && results.key !== lensKey;
+  const failCap = failCapFromCurrent ? (current?.summary.failures ?? null) : constraints.maxMeanFailures;
+
+  const evaluated = useMemo<Evaluated[]>(() => {
+    if (!results) return [];
+    const mask = paretoMask(results.items.map((x) => [x.params.slots, x.result.summary.failures, x.result.summary.total_cost]));
+    return results.items.map((x, index) => {
+      const s = x.result.summary;
+      const feasible =
+        (failCap === null || s.failures <= failCap + 1e-9) &&
+        (constraints.maxBays === null || x.params.slots <= constraints.maxBays) &&
+        (constraints.maxWorstFailures === null || s.max_failures <= constraints.maxWorstFailures) &&
+        (constraints.minActivePct === null || s.active_cycles_pct >= constraints.minActivePct);
+      return { index, params: x.params, result: x.result, feasible, frontier: mask[index] };
+    });
+  }, [results, failCap, constraints]);
+
+  const ranked = useMemo(
+    () =>
+      evaluated
+        .filter((e) => e.feasible)
+        .sort(
+          (a, b) =>
+            a.result.summary.total_cost - b.result.summary.total_cost ||
+            a.params.slots - b.params.slots ||
+            a.result.summary.failures - b.result.summary.failures ||
+            a.index - b.index,
+        ),
+    [evaluated],
+  );
+  const best = ranked[0];
+
+  // Grid-edge detection: a best value at the boundary of the searched range is not an optimum.
+  const edges: string[] = [];
+  if (best && results) {
+    const check = (label: string, value: number | null, values: (number | null)[]) => {
+      const finite = values.filter((v): v is number => v !== null);
+      if (value === null || finite.length < 2) return;
+      if (value === Math.min(...finite) || value === Math.max(...finite)) edges.push(`${label} = ${value}`);
+    };
+    check("total bays", best.params.slots, spec.bays);
+    if (use.regularRisk) check("preventive threshold", best.params.regularRisk, spec.regularRisks);
+    if (use.urgentRisk) check("grounding threshold", best.params.urgentRisk, spec.urgentRisks);
+    if (use.budget) check("spend cap", best.params.budget, spec.budgets);
+  }
+
+  const refine = () => {
+    if (!best) return;
+    const p = best.params;
+    setBays([Math.max(1, p.slots - 2), p.slots + 2, 1]);
+    if (use.regularRisk) setRr([Math.max(0, +(p.regularRisk - 0.05).toFixed(3)), Math.min(1, +(p.regularRisk + 0.05).toFixed(3)), 0.01]);
+    if (use.urgentRisk) setUr([Math.max(0, +(p.urgentRisk - 0.05).toFixed(3)), Math.min(1, +(p.urgentRisk + 0.05).toFixed(3)), 0.01]);
+    if (use.regularSplit) {
+      const pct = Math.round((100 * p.regularSlots) / p.slots);
+      setShares(range(Math.max(5, pct - 15), Math.min(95, pct + 15), 5).join(", "));
+    }
+    if (use.budget && p.budget !== null) setBudgets(range(Math.max(0, p.budget - 20), p.budget + 20, 5).join(", "));
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Optimizer"
+        lead={
+          <>
+            Holds the shop-floor model, prices and forecaster fixed and searches the shop-floor parameters by simulating every grid point in parallel web
+            workers. It never chooses the shop model or the forecaster.
+          </>
+        }
+      />
+      <div className="flex flex-wrap gap-2">
+        <Badge>① {POLICY_LABELS[scenario.policy]}</Badge>
+        <Badge>② prices S{scenario.costs.service}/D{scenario.costs.downtime}/F{scenario.costs.failure}/I{scenario.costs.idle}/U{scenario.costs.setup}</Badge>
+        <Badge color={MODEL_COLORS[scenario.model]}>④ {MODEL_SHORT[scenario.model]}</Badge>
+        <Badge>{scenario.assumptions.replications} paired draws per configuration</Badge>
+      </div>
+      <Caveat title="Exploratory, not validated.">
+        {m.limitation} Choosing the lowest mean cost among many configurations on the same fleet is optimistically biased (winner's curse): expect the
+        chosen configuration to look somewhat worse on new aircraft.
+      </Caveat>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(320px,1fr)_2fr]">
+        <Card title="③ Search space" subtitle="Only parameters used by this shop-floor model are searched.">
+          <div className="space-y-3">
+            <RangeInput label="Total bays" value={bays} onChange={setBays} step={1} />
+            {use.regularSplit && (
+              <Field label="Regular share of bays (%)" hint="mapped to whole bays, deduplicated">
+                <input className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm" value={shares} onChange={(e) => setShares(e.target.value)} />
+              </Field>
+            )}
+            {use.regularRisk && <RangeInput label="Preventive threshold (risk ≥)" value={rr} onChange={setRr} step={0.01} />}
+            {use.urgentRisk && <RangeInput label="Grounding threshold (risk ≥)" value={ur} onChange={setUr} step={0.01} />}
+            {use.budget && (
+              <Field label="Spend cap per dispatch" hint="∞ = unlimited">
+                <input className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm" value={budgets} onChange={(e) => setBudgets(e.target.value)} />
+              </Field>
+            )}
+            <div className="rounded-md bg-slate-50 p-2 text-xs text-slate-600">
+              <b className="tabular-nums">{fmt.int(grid.length)}</b> distinct configurations × {scenario.assumptions.replications} draws ={" "}
+              <b className="tabular-nums">{fmt.int(runs)}</b> replays · ≈{estSeconds < 1 ? "<1" : fmt.num(estSeconds, 0)} s on {pool.size} worker
+              {pool.size > 1 ? "s" : ""}
+              {grid.length > 5000 && <div className="mt-1 text-amber-700">Large grid — consider a coarse pass, then “Refine around best”.</div>}
+            </div>
+            <div className="border-t border-slate-100 pt-3">
+              <div className="mb-2 text-xs font-semibold text-slate-700">Constraints</div>
+              <label className="mb-2 flex items-center gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={failCapFromCurrent} onChange={(e) => setFailCapFromCurrent(e.target.checked)} />
+                Mean failures ≤ current configuration ({current ? fmt.num(current.summary.failures, 2) : "—"})
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {!failCapFromCurrent && (
+                  <OptionalNumber label="Max mean failures" value={constraints.maxMeanFailures} step={0.1} onChange={(v) => setConstraints({ ...constraints, maxMeanFailures: v })} />
+                )}
+                <OptionalNumber label="Max total bays" value={constraints.maxBays} step={1} onChange={(v) => setConstraints({ ...constraints, maxBays: v })} />
+                <OptionalNumber label="Max failures in any draw" value={constraints.maxWorstFailures} step={1} onChange={(v) => setConstraints({ ...constraints, maxWorstFailures: v })} />
+                <OptionalNumber label="Min active cycles %" value={constraints.minActivePct} step={0.5} onChange={(v) => setConstraints({ ...constraints, minActivePct: v })} />
+              </div>
+              <p className="mt-2 text-[10px] text-slate-500">Objective: lowest mean total cost; ties → fewer bays, fewer failures (as the CLI).</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {state.running ? (
+                <Button variant="danger" onClick={() => abort.current?.abort()}>
+                  Cancel
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={run} disabled={!grid.length || errors.length > 0}>
+                  ▶ Run optimization
+                </Button>
+              )}
+              <Button onClick={refine} disabled={!best || state.running} title="Narrow the grid around the best configuration with finer steps">
+                Refine around best
+              </Button>
+            </div>
+            {state.running && <Progress done={state.done} total={state.total} label="Simulating configurations…" />}
+            {state.error && <p className="text-xs text-red-700">{state.error}</p>}
+          </div>
+        </Card>
+
+        <div className="space-y-4">
+          {!results && !state.running && (
+            <Card title="Results">
+              <p className="text-sm text-slate-500">Define the search space and run. Every configuration is replayed on the same aircraft with the same paired job durations.</p>
+            </Card>
+          )}
+          {stale && (
+            <Caveat tone="danger" title="Stale results.">
+              The shop-floor model, prices, forecaster or assumptions changed since this search ran. Rerun — a frontier found under other prices or another lens does not carry over.
+            </Caveat>
+          )}
+          {results && !stale && current && (
+            <>
+              {best ? (
+                <Card
+                  title="Lowest mean-cost tested configuration"
+                  subtitle={`${fmt.int(evaluated.length)} configurations in ${fmt.num(results.seconds, 1)} s · ${ranked.length} satisfy the constraints`}
+                  actions={
+                    <>
+                      <Button size="sm" variant="primary" onClick={() => { setParams(best.params); setTab("studio"); }}>
+                        Open in studio
+                      </Button>
+                      <Button size="sm" onClick={() => { setParams(best.params); saveAs(`Optimized · ${POLICY_LABELS[scenario.policy]} · ${MODEL_SHORT[scenario.model]}`); }}>
+                        Apply & save
+                      </Button>
+                    </>
+                  }
+                >
+                  <div className="mb-3 text-sm font-semibold text-slate-900">{describeParams(policy, best.params)}</div>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+                    <Kpi label="Mean total cost" value={fmt.num(best.result.summary.total_cost, 0)} delta={best.result.summary.total_cost - current.summary.total_cost} accent={SERIES[0]} sub={`current ${fmt.num(current.summary.total_cost, 0)}`} />
+                    <Kpi label="Mean failures" value={fmt.num(best.result.summary.failures, 2)} delta={best.result.summary.failures - current.summary.failures} accent={STATUS.critical} sub={`max ${best.result.summary.max_failures} in a draw`} />
+                    <Kpi label="Total bays" value={String(best.params.slots)} delta={best.params.slots - scenario.params.slots} deltaFormat={(d) => fmt.signed(d, 0)} />
+                    <Kpi label="Active cycles" value={fmt.pct(best.result.summary.active_cycles_pct)} better="higher" delta={best.result.summary.active_cycles_pct - current.summary.active_cycles_pct} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
+                    <Kpi label="Bay utilization" value={fmt.pct(best.result.summary.bay_utilization_pct)} better="none" delta={best.result.summary.bay_utilization_pct - current.summary.bay_utilization_pct} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
+                  </div>
+                  <PairedStrip best={best.result} current={current} />
+                  {edges.length > 0 && (
+                    <div className="mt-3">
+                      <Caveat title="At the edge of the grid:">
+                        {edges.join(", ")}. This is a grid boundary, not an estimated optimum — widen the range to check.
+                      </Caveat>
+                    </div>
+                  )}
+                </Card>
+              ) : (
+                <Caveat tone="danger" title="No tested configuration satisfies the constraints.">
+                  Relax a constraint or widen the grid.
+                </Caveat>
+              )}
+              <div className="grid gap-4 2xl:grid-cols-2">
+                <Card title="Cost vs failures" subtitle="Every tested configuration. Pareto frontier on (bays, mean failures, mean cost) within this lens.">
+                  <FrontierScatter evaluated={evaluated} best={best} current={current} currentParams={scenario.params} />
+                </Card>
+                <Card title="Cost of capacity" subtitle="Lowest feasible mean cost and its failures for each total bay count.">
+                  <CapacityCurve evaluated={evaluated} />
+                </Card>
+              </div>
+              <Card title="Best tested configurations" subtitle="Feasible only; click a row to apply it to the scenario.">
+                <DataTable
+                  rows={ranked.slice(0, 25)}
+                  onRowClick={(e) => setParams(e.params)}
+                  highlight={(e) => e === best}
+                  columns={[
+                    { key: "rank", label: "#", value: (e) => ranked.indexOf(e) + 1, format: (v) => String(v) },
+                    { key: "bays", label: "Bays", value: (e) => e.params.slots, format: (v) => String(v) },
+                    ...(use.regularSplit ? [{ key: "reg", label: "Regular / reserved", value: (e: Evaluated) => e.params.regularSlots, format: (_: unknown, e: Evaluated) => `${e.params.regularSlots} / ${e.params.slots - e.params.regularSlots}` }] : []),
+                    ...(use.regularRisk ? [{ key: "rr", label: "Preventive ≥", value: (e: Evaluated) => e.params.regularRisk, format: (v: unknown) => fmt.prob(Number(v)) }] : []),
+                    ...(use.urgentRisk ? [{ key: "ur", label: "Ground ≥", value: (e: Evaluated) => e.params.urgentRisk, format: (v: unknown) => fmt.prob(Number(v)) }] : []),
+                    ...(use.budget ? [{ key: "bud", label: "Spend cap", value: (e: Evaluated) => e.params.budget ?? Infinity, format: (v: unknown) => (v === Infinity ? "∞" : String(v)) }] : []),
+                    { key: "cost", label: "Mean cost", value: (e) => e.result.summary.total_cost, heat: "lower" },
+                    { key: "fail", label: "Mean failures", value: (e) => e.result.summary.failures, heat: "lower" },
+                    { key: "worst", label: "Max failures", value: (e) => e.result.summary.max_failures, format: (v) => String(v) },
+                    { key: "active", label: "Active %", value: (e) => e.result.summary.active_cycles_pct, heat: "higher" },
+                    { key: "util", label: "Utilization %", value: (e) => e.result.summary.bay_utilization_pct },
+                    { key: "front", label: "Frontier", value: (e) => (e.frontier ? "●" : ""), align: "right" },
+                  ]}
+                />
+              </Card>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OptionalNumber({ label, value, onChange, step }: { label: string; value: number | null; onChange: (v: number | null) => void; step: number }) {
+  return (
+    <Field label={label}>
+      <div className="flex items-center gap-1">
+        <input type="checkbox" checked={value !== null} onChange={(e) => onChange(e.target.checked ? 0 : null)} />
+        <NumberInput value={value ?? 0} disabled={value === null} step={step} min={0} onChange={(v) => onChange(v)} />
+      </div>
+    </Field>
+  );
+}
+
+function PairedStrip({ best, current }: { best: CaseResult; current: CaseResult }) {
+  const d = best.runs.map((r, k) => r.total_cost - current.runs[k].total_cost);
+  const wins = d.filter((x) => x < 0).length;
+  return (
+    <div className="mt-3 grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-2">
+      <Stat label="Paired cost Δ (mean)" value={fmt.signed(d.reduce((a, b) => a + b, 0) / d.length, 1)} />
+      <Stat label="Range across draws" value={`${fmt.signed(Math.min(...d), 0)} … ${fmt.signed(Math.max(...d), 0)}`} />
+      <Stat label="Draws cheaper than current" value={`${wins} / ${d.length}`} />
+    </div>
+  );
+}
+
+function FrontierScatter({ evaluated, best, current, currentParams }: { evaluated: Evaluated[]; best?: Evaluated; current: CaseResult; currentParams: Params }) {
+  const option = useMemo<EChartsOption>(() => {
+    const pt = (e: Evaluated) => ({ value: [e.result.summary.failures, e.result.summary.total_cost, e.params.slots, e.index] });
+    const maxBays = Math.max(...evaluated.map((e) => e.params.slots));
+    const size = (v: number[]) => 5 + (10 * v[2]) / maxBays;
+    const tip = (e: Evaluated) =>
+      `<b>${e.params.slots} bays</b> · reg ${e.params.regularSlots} · p≥${(100 * e.params.regularRisk).toFixed(0)}% · ground ${(100 * e.params.urgentRisk).toFixed(0)}% · cap ${e.params.budget ?? "∞"}<br/>cost ${fmt.num(e.result.summary.total_cost, 1)} · failures ${fmt.num(e.result.summary.failures, 2)}`;
+    return {
+      grid: { left: 60, right: 20, top: 36, bottom: 44 },
+      legend: { top: 0 },
+      tooltip: {
+        trigger: "item",
+        formatter: (p: unknown) => {
+          const q = p as { seriesName: string; value: number[] };
+          if (q.seriesName === "Current") return `<b>Current configuration</b><br/>cost ${fmt.num(q.value[1], 1)} · failures ${fmt.num(q.value[0], 2)}`;
+          return tip(evaluated[q.value[3]]);
+        },
+      },
+      xAxis: { type: "value", name: "Mean failures", nameLocation: "middle", nameGap: 26, scale: true },
+      yAxis: { type: "value", name: "Mean total cost", scale: true },
+      series: [
+        { name: "Infeasible", type: "scatter", symbolSize: size, itemStyle: { color: NEUTRAL, opacity: 0.5 }, data: evaluated.filter((e) => !e.feasible).map(pt) },
+        { name: "Feasible", type: "scatter", symbolSize: size, itemStyle: { color: "#9dc8f7", opacity: 0.8 }, data: evaluated.filter((e) => e.feasible && !e.frontier).map(pt) },
+        { name: "Frontier", type: "scatter", symbolSize: size, itemStyle: { color: SERIES[0], borderColor: "#fff", borderWidth: 1 }, data: evaluated.filter((e) => e.frontier).map(pt) },
+        { name: "Current", type: "scatter", symbol: "diamond", symbolSize: 14, itemStyle: { color: SERIES[1], borderColor: "#fff", borderWidth: 2 }, data: [[current.summary.failures, current.summary.total_cost, currentParams.slots, -1]] },
+        ...(best ? [{ name: "Best", type: "scatter" as const, symbol: "pin", symbolSize: 26, itemStyle: { color: STATUS.good }, data: [pt(best)] }] : []),
+      ],
+    } as EChartsOption;
+  }, [evaluated, best, current, currentParams]);
+  return <EChart option={option} height={340} />;
+}
+
+function CapacityCurve({ evaluated }: { evaluated: Evaluated[] }) {
+  const option = useMemo<EChartsOption>(() => {
+    const bays = [...new Set(evaluated.map((e) => e.params.slots))].sort((a, b) => a - b);
+    const bestAt = bays.map((b) => {
+      const c = evaluated.filter((e) => e.params.slots === b && e.feasible).sort((x, y) => x.result.summary.total_cost - y.result.summary.total_cost)[0];
+      const any = evaluated.filter((e) => e.params.slots === b).sort((x, y) => x.result.summary.total_cost - y.result.summary.total_cost)[0];
+      return { b, c, any };
+    });
+    return {
+      grid: [
+        { left: 60, right: 20, top: 30, height: "48%" },
+        { left: 60, right: 20, top: "70%", bottom: 36 },
+      ],
+      legend: { top: 0 },
+      tooltip: { trigger: "axis", valueFormatter: (v) => (v === null || v === undefined ? "—" : fmt.num(Number(v), 2)) },
+      axisPointer: { link: [{ xAxisIndex: "all" }] },
+      xAxis: [
+        { type: "category", data: bays, gridIndex: 0, axisLabel: { show: false } },
+        { type: "category", data: bays, gridIndex: 1, name: "Total bays", nameLocation: "middle", nameGap: 24 },
+      ],
+      yAxis: [
+        { type: "value", scale: true, gridIndex: 0, name: "Mean cost" },
+        { type: "value", gridIndex: 1, name: "Failures", minInterval: 0.5 },
+      ],
+      series: [
+        { name: "Best feasible cost", type: "line", xAxisIndex: 0, yAxisIndex: 0, data: bestAt.map((x) => x.c?.result.summary.total_cost ?? null), itemStyle: { color: SERIES[0] }, symbolSize: 7 },
+        { name: "Best cost (unconstrained)", type: "line", xAxisIndex: 0, yAxisIndex: 0, data: bestAt.map((x) => x.any?.result.summary.total_cost ?? null), itemStyle: { color: NEUTRAL }, lineStyle: { type: "dashed" }, symbolSize: 5 },
+        { name: "Failures at best feasible", type: "bar", xAxisIndex: 1, yAxisIndex: 1, barWidth: "50%", data: bestAt.map((x) => x.c?.result.summary.failures ?? null), itemStyle: { color: STATUS.critical, borderRadius: [3, 3, 0, 0] } },
+      ],
+    } as EChartsOption;
+  }, [evaluated]);
+  return <EChart option={option} height={340} />;
+}
+
+export { fmtList };

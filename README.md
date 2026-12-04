@@ -32,8 +32,9 @@ These commands rewrite the shipped report paths by default. To keep the snapshot
 | Every generated file, schemas, and join keys | [Artifact catalog](docs/artifacts.md) |
 | Browser/service boundary and existing Python entry points | [UI handoff](docs/ui-handoff.md) |
 | Exploratory results within fixed shop scenarios | [Sweep results](docs/maintenance-sweep-results.md) |
+| Browser app that re-simulates the shop floor live | [Web explorer](web/README.md) |
 
-Start with the [documentation index](docs/README.md). The sweep reuses one simulated validation fleet to select and report settings; it is exploratory, not independently validated, and does not rank shop scenarios. The UI has not been implemented.
+Start with the [documentation index](docs/README.md). The sweep reuses one simulated validation fleet to select and report settings; it is exploratory, not independently validated, and does not rank shop scenarios. A static web explorer in `web/` re-simulates the replay in the browser; `export-web` refreshes its data.
 
 ## Development
 

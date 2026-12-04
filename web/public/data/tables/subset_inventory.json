@@ -1,0 +1,1 @@
+{"columns": ["subset", "operating_conditions", "fault_modes", "train_engines", "train_cycles", "test_engines", "test_cycles"], "data": [["FD001", "FD002", "FD003", "FD004"], [1, 6, 1, 6], ["HPC", "HPC", "HPC + fan", "HPC + fan"], [100, 260, 100, 249], [20631, 53759, 24720, 61249], [100, 259, 100, 248], [13096, 33991, 16596, 41214]]}

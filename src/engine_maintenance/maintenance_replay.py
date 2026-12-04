@@ -38,6 +38,14 @@ class FleetReplay:
     risks: dict[str, NDArray[np.float64]]
 
 
+@dataclass(frozen=True, slots=True)
+class ReplayForecasts:
+    """Causal point forecasts and probabilities as ``(cycles, engines)`` arrays."""
+
+    replay: FleetReplay
+    point_forecasts: dict[str, NDArray[np.float64]]
+
+
 def load_validation_replay(
     data_dir: Path, settings: Settings, *, cycles: int, horizon: int
 ) -> FleetReplay:
@@ -46,6 +54,19 @@ def load_validation_replay(
     Forecasts at each age use only the prefix through that age, computed together
     using the causal feature transform and the saved fit-only normalization.
     Failure times define the replay endpoint for that engine, not its forecasts.
+    """
+    return score_validation_replay(
+        data_dir, settings, cycles=cycles, horizon=horizon
+    ).replay
+
+
+def score_validation_replay(
+    data_dir: Path, settings: Settings, *, cycles: int, horizon: int
+) -> ReplayForecasts:
+    """Return the validation replay together with its per-cycle RUL forecasts.
+
+    Uses the same causal scoring as ``load_validation_replay``; the extra point
+    forecasts (``*_rul`` columns) are for display, not dispatch.
     """
     risk_path = data_dir / f"validation_risks_{horizon}.parquet"
     if not risk_path.is_file():
@@ -106,6 +127,11 @@ def load_validation_replay(
     probabilities = calibration.predict(forecasts)
     times = observed["elapsed"].to_numpy(dtype=np.intp)
     positions = observed["engine_pos"].to_numpy(dtype=np.intp)
+    point_forecasts = {}
+    for column in RISK_COLUMNS:
+        values = np.full((cycles, len(initial)), np.nan)
+        values[times, positions] = forecasts[column].to_numpy(dtype=float)
+        point_forecasts[column] = values
     risk_profiles = {}
     for column in RISK_COLUMNS.values():
         values = np.full((cycles, len(initial)), np.nan)
@@ -123,7 +149,7 @@ def load_validation_replay(
             index=False, name=None
         )
     )
-    return FleetReplay(engines, risk_profiles)
+    return ReplayForecasts(FleetReplay(engines, risk_profiles), point_forecasts)
 
 
 def draw_maintenance_durations(

@@ -688,6 +688,39 @@ def sweep_maintenance_command(context: Context) -> None:
         console.print(Text.assemble(("Wrote", "green"), " ", str(path)), soft_wrap=True)
 
 
+@main.command("export-web")
+@click.option(
+    "--output",
+    "output_dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Destination directory (default: web/public/data beside settings.toml).",
+)
+@pass_context
+def export_web_command(context: Context, output_dir: Path | None) -> None:
+    """Export frozen per-cycle forecasts and reports for the static web UI."""
+    from .web_export import export_web_bundle
+
+    maintenance = context.settings.maintenance
+    if maintenance is None:
+        raise click.ClickException("Add a [maintenance] table to settings.toml.")
+    base = context.settings_path.parent if context.settings_path else Path.cwd()
+    destination = (output_dir or base / "web" / "public" / "data").resolve()
+    console = Console()
+    try:
+        with console.status("Scoring the validation replay with the frozen models…"):
+            paths = export_web_bundle(
+                context.data_dir, context.settings, maintenance, destination
+            )
+    except (OSError, ValueError, KeyError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    total = sum(path.stat().st_size for path in paths)
+    console.print(
+        f"Wrote {len(paths)} files ({total / 1e6:.1f} MB) to {destination}. "
+        "The browser replays dispatch from these frozen probabilities."
+    )
+
+
 @main.command("train-reference-forest")
 @click.option(
     "--summary", is_flag=True, help="Show the fit sample and features by subset."

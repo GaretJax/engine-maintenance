@@ -1,0 +1,327 @@
+/** Scenario builder: (1) shop-floor model, (2) financial model, (3) parameters, (4) forecaster. */
+import { useState, type ReactNode } from "react";
+import {
+  RESERVATION_LABELS,
+  compose,
+  decompose,
+  findPolicy,
+  type Dispatch,
+  type Reservation,
+  type Schedule,
+} from "../analysis/scenario";
+import { useData } from "../data/DataContext";
+import { applicableParams, validateConfig } from "../sim/config";
+import { useStore } from "../state/store";
+import { MODEL_COLORS, POLICY_LABELS } from "../theme";
+import { Button, Field, NumberInput, Segmented, Slider } from "./ui";
+
+export const PRICE_PRESETS = [
+  { id: "snapshot", label: "Snapshot (illustrative)", patch: {} },
+  { id: "failure-averse", label: "Failure-averse (failure ×5)", patch: { failure: 50 } },
+  { id: "downtime", label: "Downtime-sensitive (downtime 5)", patch: { downtime: 5 } },
+  { id: "capacity", label: "Expensive idle capacity (idle 1)", patch: { idle: 1 } },
+  { id: "setup", label: "Costly job setup (setup 5)", patch: { setup: 5 } },
+] as const;
+
+function Step({ n, title, sub, children, open: initial = true }: { n: number; title: string; sub?: ReactNode; children: ReactNode; open?: boolean }) {
+  const [open, setOpen] = useState(initial);
+  return (
+    <div className="border-b border-slate-200 px-4 py-3">
+      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(!open)}>
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">{n}</span>
+        <span className="flex-1 text-sm font-semibold text-slate-900">{title}</span>
+        <span className="text-xs text-slate-400">{open ? "−" : "+"}</span>
+      </button>
+      {sub && <div className="mt-1 pl-7 text-[11px] text-slate-500">{sub}</div>}
+      {open && <div className="mt-3 space-y-3">{children}</div>}
+    </div>
+  );
+}
+
+function NotUsed({ label }: { label: string }) {
+  return (
+    <div className="flex justify-between text-[11px] text-slate-400">
+      <span>{label}</span>
+      <span>not used by this shop model</span>
+    </div>
+  );
+}
+
+export function SaveBar() {
+  const { saved, activeSavedId, saveAs, updateSaved, resetScenario, scenario } = useStore();
+  const active = saved.find((s) => s.id === activeSavedId);
+  const dirty = active ? JSON.stringify(active.scenario) !== JSON.stringify(scenario) : true;
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  return (
+    <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] uppercase tracking-wide text-slate-500">Working scenario</div>
+          <div className="truncate text-sm font-semibold text-slate-900" title={active?.name}>
+            {active ? active.name : "Unsaved scenario"}
+            {active && dirty && <span className="ml-1 text-xs font-normal text-amber-700">· modified</span>}
+          </div>
+        </div>
+        <Button size="sm" variant="ghost" onClick={resetScenario} title="Back to the snapshot scenario">
+          Reset
+        </Button>
+      </div>
+      {naming ? (
+        <form
+          className="mt-2 flex gap-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveAs(name || `Scenario ${saved.length + 1}`);
+            setNaming(false);
+            setName("");
+          }}
+        >
+          <input
+            autoFocus
+            className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm"
+            placeholder="Scenario name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button size="sm" variant="primary" type="submit">
+            Save
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setNaming(false)}>
+            ✕
+          </Button>
+        </form>
+      ) : (
+        <div className="mt-2 flex gap-1">
+          {active && (
+            <Button size="sm" disabled={!dirty} onClick={() => updateSaved(active.id)} title="Overwrite the saved scenario">
+              Save changes
+            </Button>
+          )}
+          <Button size="sm" variant={active ? "secondary" : "primary"} onClick={() => setNaming(true)}>
+            Save as…
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Sidebar() {
+  const { bundle } = useData();
+  const { scenario, setScenario, setAssumptions, setCosts, setParams, defaults } = useStore();
+  const m = bundle.manifest;
+  const { schedule, dispatch, reservation } = decompose(scenario.policy);
+  const policy = findPolicy(bundle, scenario.policy);
+  const use = applicableParams(policy);
+  const p = scenario.params;
+  const a = scenario.assumptions;
+  const c = scenario.costs;
+  const errors = validateConfig({ ...a, ...p, costs: c }, policy, m.cycles_available);
+  const setPolicy = (s: Schedule, d: Dispatch, r: Reservation) => {
+    const name = compose(d === "optimized" ? "rolling" : s, d, r);
+    setScenario({ policy: name });
+    const next = findPolicy(bundle, name);
+    if (next.reserved && !(p.regularSlots >= 1 && p.regularSlots < p.slots)) {
+      setParams({ regularSlots: Math.max(1, Math.min(p.slots - 1, Math.floor(p.slots * 0.7))) });
+    }
+  };
+  const preset = PRICE_PRESETS.find((x) =>
+    defaults ? JSON.stringify({ ...defaults.costs, ...x.patch }) === JSON.stringify(c) : false,
+  );
+
+  return (
+    <aside className="flex h-full flex-col overflow-y-auto bg-white">
+      <SaveBar />
+      <Step
+        n={1}
+        title="Shop-floor model"
+        sub={
+          <>
+            <b className="text-slate-700">{POLICY_LABELS[scenario.policy]}</b> — a view of reality, held fixed when comparing.
+          </>
+        }
+      >
+        <Field label="Service schedule">
+          <Segmented
+            value={schedule}
+            onChange={(v) => setPolicy(v, dispatch, reservation)}
+            options={[
+              { value: "batch", label: "Batch reviews", disabled: dispatch === "optimized", title: "Batch-optimized is not supported by the library" },
+              { value: "rolling", label: "Rolling" },
+            ]}
+          />
+        </Field>
+        <Field label="Preventive dispatch">
+          <Segmented
+            value={dispatch}
+            onChange={(v) => setPolicy(v === "optimized" ? "rolling" : schedule, v, reservation)}
+            options={[
+              { value: "threshold", label: "Risk threshold" },
+              { value: "optimized", label: "Optimized (MILP)", title: "Rolling only" },
+            ]}
+          />
+        </Field>
+        <Field label="Bay reservation">
+          <Segmented
+            size="sm"
+            value={reservation}
+            onChange={(v) => setPolicy(schedule, dispatch, v)}
+            options={(Object.keys(RESERVATION_LABELS) as Reservation[]).map((r) => ({ value: r, label: RESERVATION_LABELS[r] }))}
+          />
+        </Field>
+        <details className="rounded-md border border-slate-200 px-2 py-1.5">
+          <summary className="cursor-pointer text-[11px] font-medium text-slate-600">Scenario assumptions (clock, durations, draws)</summary>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Field label="Replay cycles">
+              <NumberInput value={a.cycles} min={1} max={m.cycles_available} onChange={(v) => setAssumptions({ cycles: Math.round(v) })} />
+            </Field>
+            <Field label="Batch review / length">
+              <NumberInput value={a.reviewInterval} min={1} max={50} onChange={(v) => setAssumptions({ reviewInterval: Math.round(v) })} />
+            </Field>
+            <Field label="Min base duration">
+              <NumberInput value={a.minDuration} min={1} max={50} onChange={(v) => setAssumptions({ minDuration: Math.round(v) })} />
+            </Field>
+            <Field label="Max base duration">
+              <NumberInput value={a.maxDuration} min={1} max={50} onChange={(v) => setAssumptions({ maxDuration: Math.round(v) })} />
+            </Field>
+            <Field label="Failure overhead">
+              <NumberInput value={a.failureOverhead} min={0} max={50} onChange={(v) => setAssumptions({ failureOverhead: Math.round(v) })} />
+            </Field>
+            <Field label="Weekend days / 7">
+              <NumberInput value={a.weekendDays} min={0} max={7} onChange={(v) => setAssumptions({ weekendDays: Math.round(v) })} />
+            </Field>
+            <Field label="Paired draws">
+              <NumberInput value={a.replications} min={1} max={100} onChange={(v) => setAssumptions({ replications: Math.round(v) })} />
+            </Field>
+            <Field label="Seed">
+              <NumberInput value={a.seed} min={0} onChange={(v) => setAssumptions({ seed: Math.round(v) })} />
+            </Field>
+          </div>
+          <p className="mt-2 text-[10px] leading-snug text-slate-500">
+            Risk horizon is fixed at {m.risk_horizon} cycles (only that calibration is exported). Same seed and draws → bit-identical to the CLI.
+          </p>
+        </details>
+      </Step>
+
+      <Step n={2} title="Financial model" sub={<>Illustrative, dimensionless prices — {preset ? preset.label : "custom"}.</>}>
+        <div className="flex flex-wrap gap-1">
+          {PRICE_PRESETS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              onClick={() => defaults && setCosts({ ...defaults.costs, ...x.patch })}
+              className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                preset?.id === x.id ? "border-sky-600 bg-sky-50 text-sky-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Service / bay-cycle">
+            <NumberInput value={c.service} min={0} step={0.1} onChange={(v) => setCosts({ service: v })} />
+          </Field>
+          <Field label="Downtime / aircraft-cycle">
+            <NumberInput value={c.downtime} min={0} step={0.1} onChange={(v) => setCosts({ downtime: v })} />
+          </Field>
+          <Field label="Failure (each)">
+            <NumberInput value={c.failure} min={0} step={1} onChange={(v) => setCosts({ failure: v })} />
+          </Field>
+          <Field label="Idle / bay-cycle">
+            <NumberInput value={c.idle} min={0} step={0.05} onChange={(v) => setCosts({ idle: v })} />
+          </Field>
+          <Field label="Setup / job start">
+            <NumberInput value={c.setup} min={0} step={0.5} onChange={(v) => setCosts({ setup: v })} />
+          </Field>
+        </div>
+        {use.budget && (
+          <p className="text-[10px] text-slate-500">Optimized dispatch uses service and failure prices to choose starts; other prices only score.</p>
+        )}
+      </Step>
+
+      <Step n={3} title="Shop-floor parameters" sub="The variables to compare and optimize.">
+        <Field label="Total bays">
+          <Slider value={p.slots} min={1} max={30} onChange={(v) => setParams({ slots: v, regularSlots: Math.min(p.regularSlots, Math.max(1, v - 1)) })} />
+        </Field>
+        {use.regularSplit ? (
+          <Field label="Regular bays (rest reserved)" hint={`= ${((100 * p.regularSlots) / p.slots).toFixed(0)}% regular`}>
+            <Slider
+              value={p.regularSlots}
+              min={1}
+              max={Math.max(1, p.slots - 1)}
+              onChange={(v) => setParams({ regularSlots: v })}
+              format={(v) => `${v} / ${p.slots - v}`}
+            />
+          </Field>
+        ) : (
+          <NotUsed label="Regular / reserved split" />
+        )}
+        {use.regularRisk ? (
+          <Field label="Preventive threshold (risk ≥)">
+            <Slider value={p.regularRisk} min={0} max={1} step={0.01} onChange={(v) => setParams({ regularRisk: v, urgentRisk: Math.max(v, p.urgentRisk) })} format={(v) => `${(100 * v).toFixed(0)}%`} />
+          </Field>
+        ) : (
+          <NotUsed label="Preventive threshold" />
+        )}
+        {use.urgentRisk ? (
+          <Field label="Grounding threshold (risk ≥)">
+            <Slider value={p.urgentRisk} min={0} max={1} step={0.01} onChange={(v) => setParams({ urgentRisk: v, regularRisk: Math.min(v, p.regularRisk) })} format={(v) => `${(100 * v).toFixed(0)}%`} />
+          </Field>
+        ) : (
+          <NotUsed label="Grounding threshold" />
+        )}
+        {use.budget ? (
+          <Field label="Preventive spend cap / dispatch">
+            <div className="flex items-center gap-2">
+              <NumberInput value={p.budget ?? 0} min={0} step={5} disabled={p.budget === null} onChange={(v) => setParams({ budget: v })} />
+              <label className="flex items-center gap-1 text-[11px] text-slate-600 whitespace-nowrap">
+                <input type="checkbox" checked={p.budget === null} onChange={(e) => setParams({ budget: e.target.checked ? null : 60 })} />
+                unlimited
+              </label>
+            </div>
+          </Field>
+        ) : (
+          <NotUsed label="Preventive spend cap" />
+        )}
+      </Step>
+
+      <Step n={4} title="Forecast model" sub={<>Calibrated {m.risk_horizon}-cycle failure probability from a frozen model.</>}>
+        <div className="grid grid-cols-2 gap-1">
+          {m.models.map((model) => (
+            <button
+              key={model.risk}
+              type="button"
+              onClick={() => setScenario({ model: model.risk })}
+              className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-left text-xs ${
+                scenario.model === model.risk ? "border-sky-600 bg-sky-50 font-semibold text-sky-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: MODEL_COLORS[model.risk] }} />
+              {model.label}
+            </button>
+          ))}
+        </div>
+      </Step>
+      {errors.length > 0 && (
+        <div className="m-3 rounded-md border border-red-300 bg-red-50 p-2 text-xs text-red-800">
+          {errors.map((e) => (
+            <div key={e}>• {e}</div>
+          ))}
+        </div>
+      )}
+      <div className="flex-1" />
+      <p className="px-4 py-3 text-[10px] leading-snug text-slate-400">
+        Simulated C-MAPSS engines, illustrative prices. Each engine stands for one aircraft; the clock is in cycles.
+      </p>
+    </aside>
+  );
+}
+
+export function useScenarioErrors() {
+  const { bundle } = useData();
+  const scenario = useStore((s) => s.scenario);
+  const policy = findPolicy(bundle, scenario.policy);
+  return validateConfig({ ...scenario.assumptions, ...scenario.params, costs: scenario.costs }, policy, bundle.manifest.cycles_available);
+}

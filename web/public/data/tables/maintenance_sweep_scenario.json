@@ -1,0 +1,63 @@
+{
+  "exploratory": true,
+  "limitation": "Exploratory sensitivity analysis on one validation fleet. The same engines and initial inspections are used for selection and reporting; duration replications are not new fleets. Zero observed failures here does not establish zero future risk. These results do not independently validate any configuration or rank the policies.",
+  "model": "reference_forest_risk",
+  "engines": 132,
+  "risk_horizon": 30,
+  "replications": 10,
+  "seed": 15774,
+  "baseline": {
+    "cycles": 100,
+    "review_interval": 5,
+    "slots": 10,
+    "regular_percent": 70,
+    "failure_overhead": 5,
+    "min_duration": 3,
+    "max_duration": 7,
+    "urgent_risk": 0.5,
+    "costs": {
+      "service": 1.0,
+      "downtime": 2.0,
+      "failure": 10.0,
+      "idle": 0.25,
+      "setup": 0.0
+    },
+    "regular_risk": 0.1,
+    "weekend_days": 2,
+    "preventive_budget_per_dispatch": 60.0
+  },
+  "search": {
+    "bays": [
+      5,
+      7,
+      10,
+      12,
+      15
+    ],
+    "regular_percents": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "regular_risks": [
+      0.1,
+      0.25,
+      0.4,
+      0.55
+    ],
+    "urgent_risks": [
+      0.5,
+      0.65,
+      0.8,
+      0.95
+    ],
+    "output_dir": ".cmapss-data/maintenance-sweep"
+  },
+  "frontier_group": "policy",
+  "frontier_objectives_minimized": [
+    "slots",
+    "failures",
+    "total_cost"
+  ]
+}

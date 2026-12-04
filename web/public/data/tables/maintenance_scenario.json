@@ -1,0 +1,25 @@
+{
+  "cycles": 100,
+  "review_interval": 5,
+  "slots": 10,
+  "regular_percent": 70,
+  "failure_overhead": 5,
+  "min_duration": 3,
+  "max_duration": 7,
+  "urgent_risk": 0.5,
+  "costs": {
+    "service": 1.0,
+    "downtime": 2.0,
+    "failure": 10.0,
+    "idle": 0.25,
+    "setup": 0.0
+  },
+  "regular_risk": 0.1,
+  "weekend_days": 2,
+  "preventive_budget_per_dispatch": 60.0,
+  "risk_horizon": 30,
+  "seed": 15774,
+  "replications": 10,
+  "engines": 132,
+  "regular_slots": 7
+}
