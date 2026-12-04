@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import { baselineOptions, describeParams, findPolicy, scenarioCase } from "../analysis/scenario";
 import { EChart, type EChartsOption } from "../components/EChart";
+import { ForecasterComparison } from "../components/ForecasterComparison";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Badge, Card, Caveat, DataTable, Kpi, PageHeader, Spinner } from "../components/ui";
 import { useData } from "../data/DataContext";
@@ -151,6 +152,14 @@ export function DashboardTab() {
           downtime or utilization to compare.
         </Caveat>
       )}
+
+      <Card
+        help="dashboard.forecasters"
+        title="Forecasters and no-forecast benchmarks: final cost"
+        subtitle="All six forecasters and the three benchmark dispatch rules, run on your shop-floor model, prices and parameters. Sorted by mean total cost; ▶ marks your forecaster."
+      >
+        <ForecasterComparison hindsight={chosen.hindsight ? hMean : null} />
+      </Card>
 
       <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
         <Card help="dashboard.downtime" title="Where the downtime comes from" subtitle="Aircraft-cycles out of service, mean per run, by reason.">

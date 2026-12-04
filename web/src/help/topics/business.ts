@@ -149,6 +149,29 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     related: ["studio.baseline", "concept.lens", "concept.paired-draws", "concept.overfitting"],
     tab: "studio",
   },
+  "dashboard.forecasters": {
+    reading: ["dejonge2020", "smith2006", "cawley2010"],
+    title: "Forecasters and no-forecast benchmarks",
+    area: "Dashboard",
+    summary:
+      "The final cost of every forecaster under your working scenario, next to three dispatch rules that use no forecast: **Run to failure** (only failed engines), **All oldest** (fill free bays by operating age) and **Random slots** (a seeded lottery).",
+    source: ["Simulated live: 6 forecasters + 3 benchmarks, each over the same paired duration draws."],
+    method: [
+      "Forecasters keep your shop-floor model, dispatch rule, prices and parameters; only the risk forecast changes.",
+      "Benchmarks run rolling dispatch on shared bays with your bay count, your prices and your replay assumptions.",
+    ],
+    read: [
+      "The gap between a forecaster and the best benchmark is what forecasting buys on this shop floor. The gap between forecasters shows whether better validation scores translate into lower cost.",
+      "Bars split cost into maintenance, downtime, failures and idle bays; benchmark bars are paler. With the hindsight baseline selected, a dashed line marks the cost bound.",
+      "**Use** switches your working scenario to that forecaster.",
+    ],
+    caveats: [
+      "Exploratory: the same fleet was used to choose and to report, so the cheapest row is optimistic (winner's curse).",
+      "Benchmarks are dispatch-rule references, not alternative shop-floor models; *Age only* is a forecaster and differs from *All oldest*.",
+    ],
+    related: ["concept.references", "concept.overfitting", "landscape.models", "studio.baseline"],
+    tab: "landscape",
+  },
   "dashboard.kpi.jobs": {
     title: "Maintenance jobs",
     area: "Dashboard",

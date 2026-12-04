@@ -63,8 +63,22 @@ export function EChart({ option, height = 300, className, onClick, notMerge = tr
   }, []);
 
   useEffect(() => {
-    chart.current?.setOption({ animationDuration: 300, ...option }, { notMerge });
+    chart.current?.setOption({ animationDuration: 300, ...steadyMarkLines(option) }, { notMerge });
   }, [option, notMerge]);
 
   return <div ref={ref} className={className} style={{ height, width: "100%" }} />;
+}
+
+/**
+ * Mark lines (playheads, thresholds, bounds) are rebuilt on every update; their
+ * enter animation draws each line from one end and slides its label along it,
+ * so vertical markers appeared to drop from the top. Draw them in place instead.
+ */
+function steadyMarkLines(option: EChartsOption): EChartsOption {
+  const series = option.series;
+  if (!Array.isArray(series)) return option;
+  return {
+    ...option,
+    series: series.map((s) => (s && (s as { markLine?: object }).markLine ? { ...s, markLine: { animation: false, ...(s as { markLine: object }).markLine } } : s)),
+  } as EChartsOption;
 }

@@ -1,0 +1,196 @@
+/**
+ * Every forecaster and every no-forecast benchmark under the working scenario's
+ * shop-floor model, prices and parameters: final cost by driver and the main KPIs.
+ */
+import { useMemo } from "react";
+import { findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
+import { useData } from "../data/DataContext";
+import { type CaseResult, runCase } from "../sim/run";
+import { useStore } from "../state/store";
+import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, fmt } from "../theme";
+import { EChart, type EChartsOption } from "./EChart";
+import { Caveat } from "./ui";
+
+interface Row {
+  key: string;
+  label: string;
+  kind: "model" | "benchmark";
+  color: string;
+  result: CaseResult;
+}
+
+const DRIVERS = [
+  { key: "maintenance_cost", label: "Maintenance", color: SERIES[0] },
+  { key: "downtime_cost", label: "Downtime", color: STATUS.serious },
+  { key: "failure_cost", label: "Failures", color: STATUS.critical },
+  { key: "idle_bay_cost", label: "Idle bays", color: NEUTRAL },
+] as const;
+
+export function useForecasterComparison(): Row[] | null {
+  const { bundle } = useData();
+  const scenario = useStore((s) => s.scenario);
+  return useMemo(() => {
+    try {
+      const cfg = scenarioConfig(scenario);
+      const policy = findPolicy(bundle, scenario.policy);
+      const rows: Row[] = bundle.manifest.models.map((m) => ({
+        key: m.risk,
+        label: MODEL_SHORT[m.risk],
+        kind: "model",
+        color: MODEL_COLORS[m.risk],
+        result: runCase(bundle.replay, cfg, policy, modelIndex(bundle, m.risk)),
+      }));
+      for (const ref of bundle.manifest.reference_policies)
+        rows.push({
+          key: ref.name,
+          label: POLICY_LABELS[ref.name].replace(" (no forecast)", ""),
+          kind: "benchmark",
+          color: "#64748b",
+          result: runCase(bundle.replay, cfg, ref, null),
+        });
+      return rows;
+    } catch {
+      return null;
+    }
+  }, [bundle, scenario]);
+}
+
+export function ForecasterComparison({ hindsight }: { hindsight?: number | null }) {
+  const rows = useForecasterComparison();
+  const scenario = useStore((s) => s.scenario);
+  const setScenario = useStore((s) => s.setScenario);
+  const sorted = useMemo(() => (rows ? [...rows].sort((a, b) => a.result.summary.total_cost - b.result.summary.total_cost) : null), [rows]);
+  const current = rows?.find((r) => r.key === scenario.model) ?? null;
+
+  const option = useMemo<EChartsOption | null>(() => {
+    if (!sorted) return null;
+    const label = (r: Row) => (r.key === scenario.model ? `▶ ${r.label}` : r.kind === "benchmark" ? `${r.label} ·` : r.label);
+    return {
+      grid: { left: 150, right: 64, top: 28, bottom: 38 },
+      legend: { top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (ps: any) => {
+          const r = sorted[ps[0].dataIndex];
+          const s = r.result.summary;
+          return (
+            `<b>${r.label}</b>${r.kind === "benchmark" ? " (no-forecast benchmark)" : ""}<br/>` +
+            ps.map((p: any) => `${p.marker}${p.seriesName}: <b>${fmt.num(p.value, 0)}</b>`).join("<br/>") +
+            `<br/>Total <b>${fmt.num(s.total_cost, 0)}</b> · ${fmt.num(s.failures, 1)} failures · ${fmt.int(s.down_cycles)} down aircraft-cycles`
+          );
+        },
+      },
+      xAxis: { type: "value", name: "Mean total cost per run", nameLocation: "middle", nameGap: 24, axisLabel: { fontSize: 10, formatter: (v: number) => (v >= 1000 ? `${v / 1000}k` : String(v)) } },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: sorted.map(label),
+        axisLabel: {
+          fontSize: 11,
+          formatter: (v: string) => (v.startsWith("▶") ? `{cur|${v}}` : v.endsWith("·") ? `{bench|${v.slice(0, -2)}}` : v),
+          rich: { cur: { fontWeight: 700, color: "#0f172a" }, bench: { color: "#64748b", fontStyle: "italic" } },
+        },
+      },
+      series: [
+        ...DRIVERS.map((d, i) => ({
+          name: d.label,
+          type: "bar" as const,
+          stack: "c",
+          barWidth: 16,
+          itemStyle: { color: d.color },
+          data: sorted.map((r) => ({
+            value: r.result.summary[d.key],
+            itemStyle: { color: d.color, opacity: r.kind === "benchmark" ? 0.55 : 1, borderColor: "#fff", borderWidth: 1 },
+          })),
+          ...(i === DRIVERS.length - 1
+            ? {
+                label: {
+                  show: true,
+                  position: "right" as const,
+                  fontSize: 10,
+                  color: "#334155",
+                  formatter: (p: any) => fmt.num(sorted[p.dataIndex].result.summary.total_cost, 0),
+                },
+                markLine:
+                  hindsight != null
+                    ? {
+                        symbol: "none",
+                        silent: true,
+                        lineStyle: { color: "#0f172a", type: "dashed" as const },
+                        label: { formatter: `hindsight bound ${fmt.num(hindsight, 0)}`, fontSize: 10, position: "insideEndTop" as const },
+                        data: [{ xAxis: hindsight }],
+                      }
+                    : undefined,
+              }
+            : {}),
+        })),
+      ],
+    } as EChartsOption;
+  }, [sorted, scenario.model, hindsight]);
+
+  if (!sorted || !option) return <Caveat tone="danger">The scenario is invalid, so nothing can be compared.</Caveat>;
+  const cur = current?.result.summary;
+  return (
+    <div>
+      <EChart option={option} height={70 + sorted.length * 30} />
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[640px] text-[12.5px] tabular-nums">
+          <thead>
+            <tr className="border-b border-slate-200 text-[11px] text-slate-500">
+              <th className="py-1.5 text-left font-medium">Forecaster or benchmark</th>
+              <th className="py-1.5 text-right font-medium">Total cost</th>
+              <th className="py-1.5 text-right font-medium">Δ vs yours</th>
+              <th className="py-1.5 text-right font-medium">Failures</th>
+              <th className="py-1.5 text-right font-medium">Down aircraft-cycles</th>
+              <th className="py-1.5 text-right font-medium">Availability</th>
+              <th className="py-1.5 text-right font-medium">Bay util.</th>
+              <th className="py-1.5 text-right font-medium">Jobs</th>
+              <th className="py-1.5" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {sorted.map((r) => {
+              const s = r.result.summary;
+              const mine = r.key === scenario.model;
+              const d = cur ? s.total_cost - cur.total_cost : null;
+              return (
+                <tr key={r.key} className={mine ? "bg-sky-50/70 font-medium" : ""}>
+                  <td className="py-1.5 text-left">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={`h-2.5 w-2.5 ${r.kind === "benchmark" ? "rounded-sm border border-slate-400 bg-white" : "rounded-full"}`} style={r.kind === "model" ? { background: r.color } : undefined} />
+                      <span className={r.kind === "benchmark" ? "italic text-slate-600" : "text-slate-900"}>{r.label}</span>
+                      {r.kind === "benchmark" && <span className="rounded bg-slate-100 px-1 text-[10px] not-italic text-slate-500">no forecast</span>}
+                      {mine && <span className="rounded bg-sky-100 px-1 text-[10px] text-sky-800">yours</span>}
+                    </span>
+                  </td>
+                  <td className="py-1.5 text-right text-slate-900">{fmt.num(s.total_cost, 0)}</td>
+                  <td className={`py-1.5 text-right ${d === null || Math.abs(d) < 0.5 ? "text-slate-400" : d < 0 ? "text-emerald-700" : "text-red-700"}`}>
+                    {d === null || mine ? "—" : fmt.signed(d, 0)}
+                  </td>
+                  <td className="py-1.5 text-right text-slate-700">{fmt.num(s.failures, 1)}</td>
+                  <td className="py-1.5 text-right text-slate-700">{fmt.int(s.down_cycles)}</td>
+                  <td className="py-1.5 text-right text-slate-700">{fmt.pct(s.active_cycles_pct)}</td>
+                  <td className="py-1.5 text-right text-slate-700">{fmt.pct(s.bay_utilization_pct)}</td>
+                  <td className="py-1.5 text-right text-slate-700">{fmt.num(s.preventive_jobs + s.corrective_jobs, 1)}</td>
+                  <td className="py-1.5 pl-2 text-right">
+                    {r.kind === "model" && !mine && (
+                      <button type="button" onClick={() => setScenario({ model: r.key })} className="whitespace-nowrap text-[11px] font-medium text-sky-700 hover:text-sky-900">
+                        Use
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[11px] leading-snug text-slate-500">
+        Forecasters run your dispatch rule ({POLICY_LABELS[scenario.policy]}) with your parameters. Benchmarks use no forecast and run rolling dispatch on shared
+        bays with the same number of bays. All rows share your prices, replay assumptions and paired duration draws. Rankings are exploratory: the replay fleet
+        was also used to choose the models (winner's curse).
+      </p>
+    </div>
+  );
+}

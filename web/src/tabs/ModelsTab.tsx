@@ -6,6 +6,7 @@ import { useJson, useTable } from "../data/DataContext";
 import { useStore } from "../state/store";
 import { HelpButton } from "../help/HelpUI";
 import { DIVERGING, SEQUENTIAL, TEXT, fmt } from "../theme";
+import { ForecasterComparison } from "../components/ForecasterComparison";
 import { CalibrationSection } from "./ds/Calibration";
 import { ModelDetail, ModelLineup } from "./ds/ModelDetail";
 import { type ModelInfoJson, type ModelsJson, fmtParams } from "./ds/ModelParts";
@@ -105,6 +106,16 @@ function Overview({ regular, urgent }: { regular: number; urgent: number }) {
 
       <Section title="The six models" help="models.page" lead="Pooled validation MAE and Brier with their rank among the six (1 = best). Open a model for how it was fit, where it does well, and its calibration.">
         <ModelLineup />
+      </Section>
+
+      <Section
+        title="What each forecaster costs on the shop floor"
+        help="dashboard.forecasters"
+        lead="Forecast accuracy is not the goal; cost is. Each forecaster drives your working scenario's dispatch rule on the replay fleet, next to three dispatch rules that use no forecast at all."
+      >
+        <Card>
+          <ForecasterComparison />
+        </Card>
       </Section>
 
       <Section title="Validation scorecard" help="models.validation" lead="132 eligible validation inspections (FD001 17, FD002 49, FD003 19, FD004 47; 19 events). Metrics were not used to retune any model.">
