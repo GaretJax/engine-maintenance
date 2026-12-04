@@ -139,7 +139,7 @@ export const useStore = create<State>()(
       saved: [],
       activeSavedId: null,
       baseline: "default-params",
-      tab: "pipeline",
+      tab: "project",
       modelView: "overview",
       replication: 1,
       simple: true,

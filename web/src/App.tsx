@@ -27,7 +27,7 @@ interface TabDef {
   render: () => ReactNode;
 }
 
-/** The index: how forecasts become decisions and costs. Sits above both sections. */
+/** The index: the project and data set (the landing page), then how forecasts become decisions and costs. Sits above both sections. */
 const HOME: TabDef[] = [
   { id: "project", label: "Project & data set", icon: "◇", sidebar: false, render: () => <ProjectTab /> },
   { id: "pipeline", label: "Pipeline overview", icon: "◎", sidebar: false, render: () => <PipelineTab /> },
