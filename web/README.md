@@ -65,8 +65,8 @@ The zone must be active on Cloudflare; Wrangler creates the `cmapss` custom doma
 | `src/state/store.ts` | Working scenario, baseline choice, and named scenarios persisted in `localStorage` |
 | `src/analysis/` | Scenario ↔ simulator mapping, baselines, grid enumeration |
 | `src/workers/` | Web Worker pool with chunked jobs, progress and cancellation; falls back to the main thread if workers are unavailable |
-| `src/tabs/` | The pipeline overview (home: a four-phase flow from data preparation and modeling to decision and analysis), business tabs (dashboard, studio, landscape, optimizer, my scenarios) and data-science tabs (data, forecast models with a comparison and one section per model, forecast explorer, CLI snapshot, caveats) |
-| `src/charts/` | Shop-floor graphics: bay Gantt, bay board, fleet heatmap, state area, outcome Sankey |
+| `src/tabs/` | The pipeline overview (home: a four-phase flow from data preparation and modeling to decision and analysis, ending in results against a no-forecast or age-only baseline), the project and data set page (the proposal's question and approach, how the app implements it, and the C-MAPSS data with its numbers), business tabs (dashboard, studio, landscape, optimizer, my scenarios) and data-science tabs (data, forecast models with a comparison and one section per model, forecast explorer, CLI snapshot, caveats) |
+| `src/charts/` | Shop-floor graphics (bay Gantt, bay board, fleet heatmap, state area, outcome Sankey) and the tornado charts of what changed between two configurations (Dashboard vs baseline, Optimizer selected → optimized, Pipeline results) |
 | `src/help/` | Contextual help: topic registry (`topics/`), the right-side drawer and the `?` buttons, and `references.ts`, the further-reading catalogue |
 
 ## Contextual help

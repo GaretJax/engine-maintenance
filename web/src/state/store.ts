@@ -39,6 +39,7 @@ export type BaselineId =
 
 export type TabId =
   | "pipeline"
+  | "project"
   | "dashboard"
   | "studio"
   | "landscape"

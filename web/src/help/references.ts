@@ -2,6 +2,8 @@
  * External readings cited from help topics. Every link here was checked to
  * resolve (DOIs against Crossref or doi.org, other pages returning 200).
  * Add entries only after checking them the same way; topics refer to them by id.
+ * The two government pages (gao2026, aflcmc-cbm) are cited from the project
+ * proposal; their sites refuse automated checks.
  */
 export type ReferenceKind = "paper" | "book" | "docs" | "data" | "article";
 
@@ -62,6 +64,39 @@ export const REFERENCES: Record<string, Reference> = {
     url: doi("10.1016/j.ymssp.2017.11.016"),
     kind: "paper",
     note: "Broad review of the prognostics pipeline: health indicators, stages, RUL models.",
+  },
+  arias2021: {
+    title: "Aircraft engine run-to-failure dataset under real flight conditions for prognostics and diagnostics",
+    authors: "M. Arias Chao, C. Kulkarni, K. Goebel, O. Fink",
+    year: 2021,
+    venue: "Data 6(1)",
+    url: doi("10.3390/data6010005"),
+    kind: "data",
+    note: "N-CMAPSS: the follow-up data set with recorded commercial flight profiles, named in the proposal as a possible extension.",
+  },
+  mitici2023: {
+    title: "Dynamic predictive maintenance for multiple components using data-driven probabilistic RUL prognostics: The case of turbofan engines",
+    authors: "M. Mitici, I. de Pater, A. Barros, Z. Zeng",
+    year: 2023,
+    venue: "Reliability Engineering & System Safety 234",
+    url: doi("10.1016/j.ress.2023.109199"),
+    kind: "paper",
+    note: "Probabilistic RUL forecasts driving maintenance scheduling under constraints: the closest prior work to this project.",
+  },
+  gao2026: {
+    title: "Aerial refueling tankers: Air Force needs more focused metrics and a risk-based mitigation plan to improve sustainment (GAO-26-109154)",
+    authors: "U.S. Government Accountability Office",
+    year: 2026,
+    url: "https://www.gao.gov/products/gao-26-109154",
+    kind: "article",
+    note: "KC-135 and KC-46A fleets below availability standards FY19–FY25; the motivation in the proposal.",
+  },
+  "aflcmc-cbm": {
+    title: "Condition Based Maintenance Plus (CBM+)",
+    authors: "Air Force Life Cycle Management Center",
+    url: "https://www.aflcmc.af.mil/RSO-CBM-Plus/",
+    kind: "docs",
+    note: "The USAF program that already uses AI/ML on sensor and maintenance data.",
   },
   dejonge2020: {
     title: "A review on maintenance optimization",

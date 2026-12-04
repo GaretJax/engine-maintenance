@@ -134,19 +134,81 @@ export const SHARED_TOPICS: HelpRegistry = {
     related: ["library.page", "concept.lens"],
   },
   "sidebar.shopfloor": {
-    reading: ["dejonge2020"],
+    reading: ["dejonge2020", "littles-law"],
     title: "① Shop-floor model",
     area: "Scenario panel",
     summary:
-      "How the shop operates. Three choices give nine policies, plus the replay assumptions. Together with the prices, this is a fixed view of reality; it is never optimized.",
+      "How the maintenance shop operates: **when** work may start (service schedule), **how** preventive work is chosen (preventive dispatch) and **who may use which bay** (bay reservation). Together with the replay assumptions and the prices, this is a fixed view of reality: it is never optimized, and scenarios built on different shop-floor models are never compared.",
     method: [
-      "**Batch reviews**: work starts only at review cycles (every 5). **Rolling**: work can start on any cycle.",
-      "**Risk threshold**: start preventive jobs for engines at or above the preventive threshold, highest risk first. **Optimized**: choose the preventive starts with positive expected savings, within free bays and the spend cap (rolling only).",
-      "**Bay reservation**: *Shared* (all bays regular), *Reserve for failures* (some bays only for failed engines), *Reserve for failures + high risk* (reserved bays also take engines grounded above the grounding threshold).",
+      "**Nine policies.** Service schedule × preventive dispatch gives three ways of working (*Batch reviews + Risk threshold*, *Rolling + Risk threshold*, *Rolling + Optimized (MILP)*; batch with optimized dispatch does not exist), each with three bay reservations (*Shared*, *For failures*, *Failures + high risk*).",
+      "**Every cycle, in this order:** finished jobs release their bay and the aircraft returns to service; operating engines that reach their recorded end of life fail; under *Failures + high risk*, operating engines whose forecast risk is at or above the **grounding threshold** are grounded (taken out of service before they fail); then, on dispatch cycles, bays are filled: grounded engines first, then preventive starts, then failed engines; finally every aircraft-cycle and bay-cycle is counted.",
+      "**Dispatch cycles:** every cycle under *Rolling*; only every review interval (5 cycles) under *Batch reviews*. Between reviews nothing starts, even if bays are free.",
+      "**Queue order:** grounded engines by highest risk at grounding; preventive candidates by highest current risk (threshold) or highest expected saving (optimized); failed engines by earliest failure.",
+      "**Job lengths:** a drawn base of 3–7 cycles (the same draw for an engine in every configuration), +5 cycles after a failure, plus weekend padding (2 of every 7 days): rolling preventive and grounded jobs take 4–9 cycles, corrective jobs 11–16. Batch preventive jobs take one review interval plus padding (7 cycles).",
+      "**One job per aircraft:** after maintenance an aircraft returns to service and is protected for the rest of the replay; grounded and failed engines cannot fail again while they wait.",
     ],
-    caveats: ["Batch with optimized dispatch is not offered; the library rejects it."],
-    related: ["concept.lens", "sidebar.assumptions", "concept.replay"],
+    read: [
+      "Open the help next to each control for what that choice does and when it helps: [[sidebar.schedule|Service schedule]], [[sidebar.dispatch|Preventive dispatch]], [[sidebar.reservation|Bay reservation]].",
+      "Which parameters matter depends on the policy: the panel greys out the ones a policy ignores (for example the spend cap outside optimized dispatch, or the regular / reserved split under *Shared*).",
+    ],
+    caveats: [
+      "These are stylized rules for comparison, not a model of a real MRO shop: no parts, staff, transport or inspection findings.",
+      "Dispatch only sees forecasts up to the current cycle; actual failure times are used only to decide when an engine fails and for accounting.",
+    ],
+    related: ["concept.lens", "sidebar.assumptions", "sidebar.parameters", "concept.replay", "concept.references"],
+    tab: "studio",
   },
+  "sidebar.schedule": {
+    title: "Service schedule",
+    area: "Scenario panel",
+    summary: "When work may start in the shop.",
+    method: [
+      "**Batch reviews**: the shop dispatches only at review cycles (every *Batch review / length* cycles, 5 by default). Preventive jobs then last one review interval (plus weekend padding); failed and grounded jobs keep their drawn length.",
+      "**Rolling**: the shop dispatches on every cycle, so a free bay is refilled as soon as a job finishes.",
+    ],
+    read: [
+      "Batch reviews leave bays idle between reviews and let failed engines wait up to a review interval, but give planned, uniform preventive jobs. Rolling uses bays more fully and reacts faster.",
+    ],
+    caveats: ["*Optimized (MILP)* dispatch needs rolling starts; choosing it switches the schedule to Rolling."],
+    related: ["sidebar.shopfloor", "sidebar.dispatch", "dashboard.capacity"],
+  },
+  "sidebar.dispatch": {
+    reading: ["dejonge2020", "huangfu2018"],
+    title: "Preventive dispatch",
+    area: "Scenario panel",
+    summary: "How the shop chooses which operating engines to service before they fail. Failed and grounded engines are handled separately and never compete with this choice.",
+    method: [
+      "**Risk threshold**: every operating engine whose calibrated 30-cycle failure probability is at or above the **preventive threshold** is a candidate; free regular bays are filled highest risk first. The spend cap is ignored.",
+      "**Optimized (MILP)**: for each operating engine, expected saving = probability × (failure price + service price × mean corrective job length) − service price × mean preventive job length. Engines with a positive saving are started, highest saving first, up to the free regular bays and the **spend cap** (estimated preventive spend per dispatch). The preventive threshold is ignored; the grounding threshold still applies under *Failures + high risk*.",
+    ],
+    read: [
+      "With snapshot prices a preventive job is worth starting when the probability exceeds about 6.8 / 23.4 ≈ 29%; the threshold rule instead starts anything above your threshold (10% by default) while bays are free.",
+      "Optimized dispatch is the only policy where prices change decisions, not just the bill.",
+    ],
+    caveats: [
+      "*Optimized* is short-sighted: it optimizes each dispatch on its own, using mean job lengths, and does not plan ahead for bays freeing up later.",
+      "The library solves a 0/1 MILP with HiGHS; in the browser the same optimum is found exactly because all preventive cost estimates are equal.",
+    ],
+    related: ["sidebar.shopfloor", "sidebar.parameters", "sidebar.financial", "concept.risk"],
+  },
+  "sidebar.reservation": {
+    reading: ["littles-law"],
+    title: "Bay reservation",
+    area: "Scenario panel",
+    summary: "Whether some bays are kept free of preventive work, and for whom.",
+    method: [
+      "**Shared**: all bays are regular. Preventive and failed engines compete for the same bays (preventive starts come first on each dispatch, failed engines take what is left). No grounding.",
+      "**For failures**: the *regular bays* setting splits the shop; preventive work may only use regular bays, failed engines use reserved bays first and then any free regular bay. No grounding.",
+      "**Failures + high risk**: as *For failures*, and engines at or above the **grounding threshold** are taken out of service at once (grounded). Grounded engines are dispatched before anything else, into reserved bays first, then regular ones.",
+    ],
+    read: [
+      "Reserving bays shortens the wait after a failure at the price of idle reserved capacity; grounding converts likely failures into planned jobs, but grounded aircraft count as down while they wait.",
+      "Idle reserved bay-cycles are shown separately on the Dashboard's bay capacity chart.",
+    ],
+    caveats: ["Grounding needs reserved bays and a risk forecast, so it is only offered with *Failures + high risk*."],
+    related: ["sidebar.shopfloor", "sidebar.parameters", "dashboard.capacity", "dashboard.downtime"],
+  },
+
   "sidebar.assumptions": {
     title: "Scenario assumptions",
     area: "Scenario panel",
@@ -154,10 +216,10 @@ export const SHARED_TOPICS: HelpRegistry = {
     method: [
       "**Replay cycles** (100): finite horizon; events at the last cycle count, no work starts there. Limited to 303 by the exported risks.",
       "**Batch review / length** (5): the review interval, also the base length of batch preventive work.",
-      "**Base duration** (3–7): uniform integer cycles for rolling preventive, grounded and corrective jobs.",
+      "**Min / Max base duration** (3 / 7): each engine's base job length is a uniform integer in this range, drawn once per paired draw; it is used for rolling preventive, grounded and corrective jobs.",
       "**Failure overhead** (5): extra cycles for corrective work.",
       "**Weekend days / 7** (2): turnaround padding, ⌈duration × 2/7⌉. Rolling preventive jobs last 4–9 cycles (mean 6.8), corrective 11–16 (mean 13.4).",
-      "**Paired draws** (10) and **seed** (15774): the duration draws shared by every configuration.",
+      "**Paired draws** (10) and **Seed** (15774): how many duration draws every configuration is replayed on, and the seed that makes them reproducible.",
     ],
     caveats: ["These are illustrative choices, not fitted to a real shop."],
     related: ["concept.paired-draws", "concept.replay"],
@@ -168,7 +230,7 @@ export const SHARED_TOPICS: HelpRegistry = {
     summary:
       "Dimensionless prices that turn simulated activity into cost. Presets show common emphases; any value can be edited. Like the shop-floor model, prices are a view of reality and are held fixed when comparing.",
     method: [
-      "**Service** per occupied bay-cycle, **downtime** per aircraft-cycle out of service (failed, grounded or in a bay), **failure** per engine failure, **idle** per empty bay-cycle, **setup** per job start.",
+      "**Service**: per bay-cycle in service (a bay with a job in it). **Downtime**: per aircraft-cycle down (failed or grounded and waiting, or in a bay). **Failure**: per in-service failure. **Idle bay**: per empty bay-cycle. **Setup**: per job start.",
       "Snapshot prices: service 1, downtime 2, failure 10, idle 0.25, setup 0.",
     ],
     read: [
@@ -184,11 +246,11 @@ export const SHARED_TOPICS: HelpRegistry = {
     summary:
       "The knobs you compare and optimize within a fixed shop-floor model. Parameters the chosen model does not use are greyed out.",
     method: [
-      "**Total bays**: always used.",
-      "**Regular / reserved split**: reserved policies only; ordinary preventive work uses regular bays, reserved bays wait for failed (and grounded) engines.",
-      "**Preventive threshold**: threshold dispatch only; an engine becomes eligible for planned work at this 30-cycle risk.",
-      "**Grounding threshold**: high-risk policies only; at this risk an engine is taken out of service immediately and queued first.",
-      "**Spend cap**: optimized dispatch only; estimated preventive spend allowed per dispatch (∞ = unlimited).",
+      "**Total bays**: always used; the number of jobs that can run at once.",
+      "**Regular bays (rest reserved)**: *For failures* and *Failures + high risk* only. Preventive work may use regular bays only; failed and grounded engines take reserved bays first, then any free regular bay. The label shows regular / reserved.",
+      "**Preventive threshold (risk ≥)**: *Risk threshold* dispatch only; an operating engine becomes a preventive candidate at this 30-cycle failure probability. It can never exceed the grounding threshold.",
+      "**Grounding threshold (risk ≥)**: *Failures + high risk* only; at this risk an operating engine is grounded at once and queued ahead of everything else.",
+      "**Preventive spend cap / dispatch**: *Optimized (MILP)* only; the estimated preventive spend (service price × mean preventive job length per start) allowed in one dispatch; tick *unlimited* to remove it.",
     ],
     read: ["Snapshot values: 10 bays, 7 regular / 3 reserved, 10% preventive, 50% grounding, cap 60."],
     caveats: ["These are baseline choices, not validated operating targets."],
@@ -208,5 +270,71 @@ export const SHARED_TOPICS: HelpRegistry = {
     caveats: ["With 132 validation engines and 19 events, differences between the tree models are within noise."],
     related: ["concept.risk", "landscape.models"],
     tab: "models",
+  },
+  "project.page": {
+    reading: ["gao2026", "aflcmc-cbm", "mitici2023", "saxena2008"],
+    title: "Project & data set",
+    area: "Project",
+    summary:
+      "The project behind this app in prose: the question, why it matters, the planned two-stage approach and how the app implements it, followed by a description of the NASA C-MAPSS data with its numbers.",
+    source: ["The group's project proposal (15.774 AI for Operations, November 2026) for the question and approach; `tables/subset_inventory.json`, `engine_splits.json` and `replay.json` for every number on the data."],
+    related: ["project.mapping", "project.dataset", "pipeline.page"],
+    tab: "project",
+  },
+  "project.why": {
+    reading: ["gao2026", "aflcmc-cbm"],
+    title: "Why this project",
+    area: "Project",
+    summary:
+      "Maintenance capacity is scarce: servicing too early wastes it, servicing too late risks failures and unavailable aircraft. Predictions of remaining life exist (for example in the Air Force's CBM+ program); the open question is how to act on them when the shop cannot service every engine that needs it.",
+    related: ["project.approach", "concept.lens"],
+  },
+  "project.approach": {
+    reading: ["mitici2023", "dejonge2020"],
+    title: "Two stages and an evaluation",
+    area: "Project",
+    summary: "**Predict** remaining useful life and a failure probability, **decide** which engines to service under capacity and budget limits, then **evaluate** the decisions against simpler rules in simulated maintenance scenarios.",
+    method: [
+      "Prediction is offline: models are trained, calibrated and frozen by the Python CLI.",
+      "Decision and evaluation are live: the browser replays the validation fleet under your shop-floor rules and prices, cycle by cycle, for every change.",
+    ],
+    related: ["pipeline.page", "concept.replay", "sidebar.dispatch"],
+  },
+  "project.mapping": {
+    title: "Proposal → app",
+    area: "Project",
+    summary: "Each element of the proposal and where it lives in this app. *In the app* means implemented as planned, *Adapted* means implemented with a stated change, *Not in the app* means outside what this app covers.",
+    caveats: ["Prices are dimensionless and the shop-floor rules are stylized: the app compares decisions under stated assumptions; it does not estimate savings at a real base."],
+    related: ["project.approach", "caveats.page"],
+  },
+  "project.dataset": {
+    reading: ["saxena2008", "nasa-pcoe", "ramasso2014", "arias2021"],
+    title: "The C-MAPSS data set",
+    area: "Project",
+    summary:
+      "Simulated run-to-failure histories of commercial turbofan engines from NASA: 709 training engines in four subsets, 160,359 engine-cycle records, each with 3 operational settings and 21 sensors.",
+    method: [
+      "FD001 and FD003 run at one operating condition, FD002 and FD004 at six; FD001 and FD002 have one fault mode (HPC degradation), FD003 and FD004 two (HPC and fan).",
+      "The 707 official test engines are truncated before failure and are not used.",
+    ],
+    caveats: ["Simulated engines, not military aircraft; a cycle is not a flight hour or a sortie; no maintenance records or costs."],
+    related: ["data.page", "project.lifetimes", "project.fleet"],
+    tab: "data",
+  },
+  "project.lifetimes": {
+    title: "Lifetimes by subset",
+    area: "Project",
+    summary: "How many cycles each training engine ran from its first record to failure, per subset: a box (quartiles and median) with one dot per engine.",
+    read: ["Two fault modes (FD003, FD004) stretch the right tail: some engines run past 500 cycles. Wide spreads are why the age alone is a weak forecast."],
+    related: ["project.dataset", "data.age-curve"],
+  },
+  "project.fleet": {
+    reading: ["sklearn-cv", "cawley2010"],
+    title: "From the data set to the replay fleet",
+    area: "Project",
+    summary: "Engines are split whole into fit, calibration and validation partitions; the validation engines still operating at one drawn inspection become the replay fleet, one engine per aircraft.",
+    method: ["Failure counts \"if never serviced\" use each engine's recorded end of life, relative to its inspection."],
+    related: ["data.validation-cohort", "concept.replay", "concept.overfitting"],
+    tab: "data",
   },
 };

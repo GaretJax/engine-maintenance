@@ -153,7 +153,7 @@ function citation(r: Reference) {
 }
 
 /** External links. Opens in a new tab; the app itself sends nothing to these sites. */
-function ReferenceItem({ r }: { r: Reference }) {
+export function ReferenceItem({ r }: { r: Reference }) {
   return (
     <li className="py-2 first:pt-0 last:pb-0">
       <a href={r.url} target="_blank" rel="noopener noreferrer" className="group block">
@@ -185,7 +185,8 @@ function Reading({ ids }: { ids?: string[] }) {
 }
 
 const READING_GROUPS: [string, string[]][] = [
-  ["Data set and prognostics", ["saxena2008", "nasa-pcoe", "ramasso2014", "heimes2008", "lei2018", "dejonge2020"]],
+  ["Project context", ["gao2026", "aflcmc-cbm", "mitici2023"]],
+  ["Data set and prognostics", ["saxena2008", "nasa-pcoe", "arias2021", "ramasso2014", "heimes2008", "lei2018", "dejonge2020"]],
   ["Forecast models", ["breiman2001", "friedman2001", "hoerl1970", "kingma2014", "esl", "sklearn-linear", "sklearn-ensemble", "sklearn-mlp"]],
   ["Validation and overfitting", ["sklearn-cv", "cawley2010", "smith2006", "strobl2007", "sklearn-permutation"]],
   ["Probabilities and calibration", ["niculescu2005", "sklearn-calibration", "brier1950", "brier-wiki", "wilson1927", "wilson-wiki"]],
@@ -211,6 +212,7 @@ function ReadingList() {
 
 const TAB_NAMES: Record<string, string> = {
   pipeline: "Pipeline overview",
+  project: "Project & data set",
   dashboard: "Dashboard",
   studio: "Scenario studio",
   landscape: "Parameter landscape",

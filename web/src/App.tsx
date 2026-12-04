@@ -15,6 +15,7 @@ import { LibraryTab } from "./tabs/LibraryTab";
 import { ModelsTab } from "./tabs/ModelsTab";
 import { OptimizerTab } from "./tabs/OptimizerTab";
 import { PipelineTab } from "./tabs/PipelineTab";
+import { ProjectTab } from "./tabs/ProjectTab";
 import { SnapshotTab } from "./tabs/SnapshotTab";
 import { StudioTab } from "./tabs/StudioTab";
 
@@ -27,7 +28,10 @@ interface TabDef {
 }
 
 /** The index: how forecasts become decisions and costs. Sits above both sections. */
-const HOME: TabDef[] = [{ id: "pipeline", label: "Pipeline overview", icon: "◎", sidebar: true, render: () => <PipelineTab /> }];
+const HOME: TabDef[] = [
+  { id: "pipeline", label: "Pipeline overview", icon: "◎", sidebar: false, render: () => <PipelineTab /> },
+  { id: "project", label: "Project & data set", icon: "◇", sidebar: false, render: () => <ProjectTab /> },
+];
 const BUSINESS: TabDef[] = [
   { id: "dashboard", label: "Dashboard", icon: "▣", sidebar: true, render: () => <DashboardTab /> },
   { id: "studio", label: "Scenario studio", icon: "▦", sidebar: true, render: () => <StudioTab /> },

@@ -97,22 +97,28 @@ export function Segmented<T extends string>({
   options,
   onChange,
   size = "md",
+  block = false,
 }: {
   value: T;
   options: { value: T; label: ReactNode; disabled?: boolean; title?: string }[];
   onChange: (v: T) => void;
   size?: "sm" | "md";
+  /** Fill the width on one row; buttons share the spare space and keep their labels on one line. */
+  block?: boolean;
 }) {
   return (
-    <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+    <div
+      className={`${block ? "flex w-full" : "inline-flex flex-wrap"} rounded-lg border border-slate-200 bg-slate-100 p-0.5`}
+    >
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           title={o.title}
           disabled={o.disabled}
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`rounded-md ${size === "sm" ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"} font-medium transition ${
+          className={`rounded-md ${size === "sm" ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"} ${block ? "flex-auto whitespace-nowrap px-1.5" : ""} font-medium transition ${
             value === o.value
               ? "bg-white text-slate-900 shadow-sm"
               : "text-slate-600 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
@@ -125,9 +131,23 @@ export function Segmented<T extends string>({
   );
 }
 
-export function Field({ label, hint, children, help }: { label: ReactNode; hint?: ReactNode; children: ReactNode; help?: string }) {
+export function Field({
+  label,
+  hint,
+  children,
+  help,
+  group = false,
+}: {
+  label: ReactNode;
+  hint?: ReactNode;
+  children: ReactNode;
+  help?: string;
+  /** Wraps a group of buttons: rendered as a div so clicking the label does not press the first button. */
+  group?: boolean;
+}) {
+  const Tag = group ? "div" : "label";
   return (
-    <label className="block">
+    <Tag className="block">
       <span className="mb-1 flex items-baseline justify-between gap-2 text-[11px] font-medium text-slate-600">
         <span className="inline-flex items-center gap-1">
           {label}
@@ -136,7 +156,7 @@ export function Field({ label, hint, children, help }: { label: ReactNode; hint?
         {hint && <span className="font-normal text-slate-400">{hint}</span>}
       </span>
       {children}
-    </label>
+    </Tag>
   );
 }
 

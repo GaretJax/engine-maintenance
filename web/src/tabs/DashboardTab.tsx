@@ -11,6 +11,7 @@ import { type Costs, type MetricKey, type RunMetrics, regularBays } from "../sim
 import { useStore } from "../state/store";
 import { JOB_COLORS, MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATE_COLORS, STATUS, TEXT, fmt } from "../theme";
 import { BaselinePicker, useBaseline } from "../components/Baseline";
+import { ChangeTornados } from "../charts/tornado";
 
 type Summary = CaseResult["summary"];
 
@@ -97,11 +98,14 @@ export function DashboardTab() {
           help="dashboard.kpi.failures"
           label="Failures"
           value={fmt.num(s.failures, 1)}
-          unit="engines"
+          unit="mean per run"
           delta={d((x) => x.failures)}
           deltaFormat={(x) => fmt.signed(x, 1)}
           accent={STATUS.critical}
-          sub={`max ${s.max_failures} in one draw`}
+          sub={(() => {
+            const r = range(runs, (x) => x.failures);
+            return r.min === r.max ? `${r.min} in every draw` : `whole numbers per draw: ${r.min}–${r.max}`;
+          })()}
         />
         <Kpi
           help="dashboard.kpi.downtime"
@@ -144,6 +148,21 @@ export function DashboardTab() {
           sub={`${fmt.num(s.preventive_jobs, 1)} preventive · ${fmt.num(s.corrective_jobs, 1)} after failure`}
         />
       </div>
+
+      <p className="-mt-1 text-[11px] leading-snug text-slate-500">
+        Counts are means over the {scenario.assumptions.replications} paired duration draws, so they can be fractional: each draw has a whole number of failures
+        and jobs, and job lengths decide which engines fail before a bay frees up.
+      </p>
+
+      {b && (
+        <Card
+          help="dashboard.tornado"
+          title={`What changed vs ${chosen.label}`}
+          subtitle="Baseline → scenario on the same paired draws, largest change first. Green is better, red is worse, grey has no better direction."
+        >
+          <ChangeTornados from={b} to={s} costs={scenario.costs} empty="The baseline gives exactly the same results. Pick another baseline above." />
+        </Card>
+      )}
 
       {chosen.hindsight && hindsight === null && <Spinner label={`Solving hindsight LP with HiGHS (${hProgress}/${scenario.assumptions.replications} draws)…`} />}
       {chosen.hindsight && (

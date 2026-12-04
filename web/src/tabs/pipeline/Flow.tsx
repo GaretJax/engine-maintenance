@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from "react";
 import { HelpButton } from "../../help/HelpUI";
 import type { TabId } from "../../state/store";
 
-export type StageId = "raw" | "split" | "features" | "model" | "calibration" | "replay" | "decisions" | "cost";
+export type StageId = "raw" | "split" | "features" | "model" | "calibration" | "replay" | "cost" | "results";
 
 export interface FlowStage {
   id: StageId;
@@ -56,20 +56,20 @@ const PHASES: Phase[] = [
     n: 3,
     title: "Decision",
     live: true,
-    blurb: "The validation fleet is replayed cycle by cycle; dispatch rules send engines to bays.",
+    blurb: "The validation fleet is replayed cycle by cycle; at each dispatch the rules send engines to bays by forecast risk.",
     color: "#0f766e",
     band: "#f3fbf9",
-    stages: ["replay", "decisions"],
+    stages: ["replay"],
     explore: [["studio", "Scenario studio"]],
   },
   {
     n: 4,
     title: "Analysis",
     live: true,
-    blurb: "Every cycle is priced. Compare and optimize parameters inside your shop-floor model.",
+    blurb: "Every cycle is priced, and the result is compared with a baseline. Optimize parameters inside your shop-floor model.",
     color: "#c2410c",
     band: "#fffaf5",
-    stages: ["cost"],
+    stages: ["cost", "results"],
     explore: [],
   },
 ];

@@ -141,11 +141,11 @@ export function ForecasterComparison({ hindsight }: { hindsight?: number | null 
               <th className="py-1.5 text-left font-medium">Forecaster or benchmark</th>
               <th className="py-1.5 text-right font-medium">Total cost</th>
               <th className="py-1.5 text-right font-medium">Δ vs yours</th>
-              <th className="py-1.5 text-right font-medium">Failures</th>
+              <th className="py-1.5 text-right font-medium">Failures (mean)</th>
               <th className="py-1.5 text-right font-medium">Down aircraft-cycles</th>
               <th className="py-1.5 text-right font-medium">Availability</th>
               <th className="py-1.5 text-right font-medium">Bay util.</th>
-              <th className="py-1.5 text-right font-medium">Jobs</th>
+              <th className="py-1.5 text-right font-medium">Jobs (mean)</th>
               <th className="py-1.5" />
             </tr>
           </thead>

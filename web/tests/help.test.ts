@@ -53,7 +53,7 @@ describe("help registry", () => {
       for (const m of src.matchAll(/\bhelp:\s*"([\w.-]+)"/g)) ids.add(m[1]);
     }
     // Ids built from templates.
-    for (const stage of ["raw", "split", "features", "model", "calibration", "replay", "decisions", "cost"]) ids.add(`pipeline.${stage}`);
+    for (const stage of ["raw", "split", "features", "model", "calibration", "replay", "cost", "results"]) ids.add(`pipeline.${stage}`);
     for (const id of ids) if (!exists(id)) missing.push(id);
     expect(ids.size).toBeGreaterThan(40);
     expect(missing).toEqual([]);

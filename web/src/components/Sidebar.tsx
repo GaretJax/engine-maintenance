@@ -24,6 +24,23 @@ export const PRICE_PRESETS = [
   { id: "setup", label: "Costly job setup (setup 5)", patch: { setup: 5 } },
 ] as const;
 
+/** Short names that fit the sidebar; the full names are the buttons' tooltips. */
+const RESERVATION_SHORT: Record<Reservation, string> = {
+  shared: "Shared",
+  reserved_failures: "For failures",
+  reserved_risk: "Failures + high risk",
+};
+
+/** A price input with its unit on a line below, so labels stay on one line in the two-column grid. */
+function Price({ label, unit, value, step, onChange }: { label: string; unit: string; value: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <Field label={label}>
+      <NumberInput value={value} min={0} step={step} onChange={onChange} />
+      <span className="mt-0.5 block text-[10px] leading-tight text-slate-400">{unit}</span>
+    </Field>
+  );
+}
+
 function Step({ n, title, sub, children, open: initial = true, help }: { n: number; title: string; sub?: ReactNode; children: ReactNode; open?: boolean; help?: string }) {
   const [open, setOpen] = useState(initial);
   return (
@@ -149,8 +166,9 @@ export function Sidebar() {
           </>
         }
       >
-        <Field label="Service schedule">
+        <Field label="Service schedule" help="sidebar.schedule" group>
           <Segmented
+            block
             value={schedule}
             onChange={(v) => setPolicy(v, dispatch, reservation)}
             options={[
@@ -159,8 +177,9 @@ export function Sidebar() {
             ]}
           />
         </Field>
-        <Field label="Preventive dispatch">
+        <Field label="Preventive dispatch" help="sidebar.dispatch" group>
           <Segmented
+            block
             value={dispatch}
             onChange={(v) => setPolicy(v === "optimized" ? "rolling" : schedule, v, reservation)}
             options={[
@@ -169,17 +188,17 @@ export function Sidebar() {
             ]}
           />
         </Field>
-        <Field label="Bay reservation">
+        <Field label="Bay reservation" help="sidebar.reservation" group>
           <Segmented
-            size="sm"
+            block
             value={reservation}
             onChange={(v) => setPolicy(schedule, dispatch, v)}
-            options={(Object.keys(RESERVATION_LABELS) as Reservation[]).map((r) => ({ value: r, label: RESERVATION_LABELS[r] }))}
+            options={(Object.keys(RESERVATION_SHORT) as Reservation[]).map((r) => ({ value: r, label: RESERVATION_SHORT[r], title: RESERVATION_LABELS[r] }))}
           />
         </Field>
         <details className="rounded-md border border-slate-200 px-2 py-1.5">
           <summary className="cursor-pointer text-[11px] font-medium text-slate-600">
-            Scenario assumptions (clock, durations, draws) <HelpButton topic="sidebar.assumptions" className="ml-1" />
+            Assumptions (clock, durations, draws) <HelpButton topic="sidebar.assumptions" className="ml-1" />
           </summary>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <Field label="Replay cycles">
@@ -229,21 +248,11 @@ export function Sidebar() {
           ))}
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Service / bay-cycle">
-            <NumberInput value={c.service} min={0} step={0.1} onChange={(v) => setCosts({ service: v })} />
-          </Field>
-          <Field label="Downtime / aircraft-cycle">
-            <NumberInput value={c.downtime} min={0} step={0.1} onChange={(v) => setCosts({ downtime: v })} />
-          </Field>
-          <Field label="Failure (each)">
-            <NumberInput value={c.failure} min={0} step={1} onChange={(v) => setCosts({ failure: v })} />
-          </Field>
-          <Field label="Idle / bay-cycle">
-            <NumberInput value={c.idle} min={0} step={0.05} onChange={(v) => setCosts({ idle: v })} />
-          </Field>
-          <Field label="Setup / job start">
-            <NumberInput value={c.setup} min={0} step={0.5} onChange={(v) => setCosts({ setup: v })} />
-          </Field>
+          <Price label="Service" unit="per bay-cycle in service" value={c.service} step={0.1} onChange={(v) => setCosts({ service: v })} />
+          <Price label="Downtime" unit="per aircraft-cycle down" value={c.downtime} step={0.1} onChange={(v) => setCosts({ downtime: v })} />
+          <Price label="Failure" unit="per in-service failure" value={c.failure} step={1} onChange={(v) => setCosts({ failure: v })} />
+          <Price label="Idle bay" unit="per empty bay-cycle" value={c.idle} step={0.05} onChange={(v) => setCosts({ idle: v })} />
+          <Price label="Setup" unit="per job start" value={c.setup} step={0.5} onChange={(v) => setCosts({ setup: v })} />
         </div>
         {use.budget && (
           <p className="text-[10px] text-slate-500">Optimized dispatch uses service and failure prices to choose starts; other prices only score.</p>

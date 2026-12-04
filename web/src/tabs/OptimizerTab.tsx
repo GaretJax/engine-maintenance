@@ -1,7 +1,7 @@
 /** Fixed shop-floor model, prices and forecaster → search shop-floor parameters. */
 import { useMemo, useRef, useState } from "react";
 import { type GridSpec, enumerateGrid, parseList, range } from "../analysis/grid";
-import { describeParams, findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
+import { findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Badge, Button, Card, Caveat, DataTable, Field, Kpi, NumberInput, PageHeader, Progress, Stat } from "../components/ui";
@@ -13,6 +13,8 @@ import type { Params } from "../sim/types";
 import { useStore } from "../state/store";
 import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, fmt } from "../theme";
 import { CancelledError } from "../workers/pool";
+import { ChangeTornados } from "../charts/tornado";
+import type { Policy } from "../sim/types";
 
 interface Evaluated {
   index: number;
@@ -184,7 +186,7 @@ export function OptimizerTab() {
         chosen configuration to look somewhat worse on new aircraft.
       </Caveat>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(320px,1fr)_2fr]">
+      <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(320px,1fr)_minmax(0,2fr)]">
         <Card help="optimizer.space" title="③ Search space" subtitle="Only parameters used by this shop-floor model are searched.">
           <div className="space-y-3">
             <RangeInput label="Total bays" value={bays} onChange={setBays} step={1} />
@@ -272,13 +274,13 @@ export function OptimizerTab() {
                     </>
                   }
                 >
-                  <div className="mb-3 text-sm font-semibold text-slate-900">{describeParams(policy, best.params)}</div>
+                  <ParamChanges policy={policy} from={scenario.params} to={best.params} />
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-                    <Kpi label="Mean total cost" value={fmt.num(best.result.summary.total_cost, 0)} delta={best.result.summary.total_cost - current.summary.total_cost} accent={SERIES[0]} sub={`current ${fmt.num(current.summary.total_cost, 0)}`} />
-                    <Kpi label="Mean failures" value={fmt.num(best.result.summary.failures, 2)} delta={best.result.summary.failures - current.summary.failures} accent={STATUS.critical} sub={`max ${best.result.summary.max_failures} in a draw`} />
-                    <Kpi label="Total bays" value={String(best.params.slots)} delta={best.params.slots - scenario.params.slots} deltaFormat={(d) => fmt.signed(d, 0)} />
-                    <Kpi label="Active cycles" value={fmt.pct(best.result.summary.active_cycles_pct)} better="higher" delta={best.result.summary.active_cycles_pct - current.summary.active_cycles_pct} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
-                    <Kpi label="Bay utilization" value={fmt.pct(best.result.summary.bay_utilization_pct)} better="none" delta={best.result.summary.bay_utilization_pct - current.summary.bay_utilization_pct} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
+                    <Kpi label="Mean total cost" value={fmt.num(best.result.summary.total_cost, 0)} delta={best.result.summary.total_cost - current.summary.total_cost} deltaFormat={(d) => fmt.signed(d, 0)} versus="selected" accent={SERIES[0]} sub={`current ${fmt.num(current.summary.total_cost, 0)}`} />
+                    <Kpi label="Mean failures" value={fmt.num(best.result.summary.failures, 2)} delta={best.result.summary.failures - current.summary.failures} versus="selected" accent={STATUS.critical} sub={`current ${fmt.num(current.summary.failures, 2)} · max ${best.result.summary.max_failures} in a draw`} />
+                    <Kpi label="Down aircraft-cycles" value={fmt.int(best.result.summary.down_cycles)} delta={best.result.summary.down_cycles - current.summary.down_cycles} deltaFormat={(d) => fmt.signed(d, 0)} versus="selected" accent={STATUS.serious} sub={`current ${fmt.int(current.summary.down_cycles)}`} />
+                    <Kpi label="Fleet availability" value={fmt.pct(best.result.summary.active_cycles_pct)} better="higher" versus="selected" delta={best.result.summary.active_cycles_pct - current.summary.active_cycles_pct} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
+                    <Kpi label="Bay utilization" value={fmt.pct(best.result.summary.bay_utilization_pct)} better="none" versus="selected" delta={best.result.summary.bay_utilization_pct - current.summary.bay_utilization_pct} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
                   </div>
                   <PairedStrip best={best.result} current={current} />
                   {edges.length > 0 && (
@@ -289,12 +291,27 @@ export function OptimizerTab() {
                     </div>
                   )}
                 </Card>
-              ) : (
+              ) : null}
+              {best && (
+                <Card
+                  help="optimizer.changes"
+                  title="Selected → optimized: what changes"
+                  subtitle="Your selected parameters as the baseline, the optimized configuration as the scenario, on the same paired draws. Largest change first."
+                >
+                  <ChangeTornados
+                    from={current.summary}
+                    to={best.result.summary}
+                    costs={scenario.costs}
+                    empty="Your selected parameters are already the lowest-cost tested configuration."
+                  />
+                </Card>
+              )}
+              {!best && (
                 <Caveat tone="danger" title="No tested configuration satisfies the constraints.">
                   Relax a constraint or widen the grid.
                 </Caveat>
               )}
-              <div className="grid gap-4 2xl:grid-cols-2">
+              <div className="grid gap-4 [&>*]:min-w-0 2xl:grid-cols-2">
                 <Card help="optimizer.frontier" title="Cost vs failures" subtitle="Every tested configuration. Pareto frontier on (bays, mean failures, mean cost) within this lens.">
                   <FrontierScatter evaluated={evaluated} best={best} current={current} currentParams={scenario.params} />
                 </Card>
@@ -342,6 +359,45 @@ function OptionalNumber({ label, value, onChange, step }: { label: string; value
   );
 }
 
+/** Each parameter the policy uses, selected → optimized. */
+function ParamChanges({ policy, from, to }: { policy: Policy; from: Params; to: Params }) {
+  const use = applicableParams(policy);
+  const pct = (v: number) => `${(100 * v).toFixed(0)}%`;
+  const rows: { label: string; a: string; b: string }[] = [{ label: "Total bays", a: String(from.slots), b: String(to.slots) }];
+  if (use.regularSplit) rows.push({ label: "Regular / reserved bays", a: `${from.regularSlots} / ${from.slots - from.regularSlots}`, b: `${to.regularSlots} / ${to.slots - to.regularSlots}` });
+  if (use.regularRisk) rows.push({ label: "Preventive threshold (risk ≥)", a: pct(from.regularRisk), b: pct(to.regularRisk) });
+  if (use.urgentRisk) rows.push({ label: "Grounding threshold (risk ≥)", a: pct(from.urgentRisk), b: pct(to.urgentRisk) });
+  if (use.budget) rows.push({ label: "Preventive spend cap / dispatch", a: from.budget === null ? "unlimited" : String(from.budget), b: to.budget === null ? "unlimited" : String(to.budget) });
+  const changed = rows.filter((r) => r.a !== r.b).length;
+  return (
+    <div className="mb-4">
+      <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+        <span className="font-medium text-slate-700">Parameters: selected → optimized</span>
+        <span className="text-slate-500">{changed ? `${changed} of ${rows.length} changed` : "no change"}</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[12.5px] tabular-nums">
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((r) => {
+              const diff = r.a !== r.b;
+              return (
+                <tr key={r.label} className={diff ? "" : "text-slate-400"}>
+                  <td className="py-1.5 pr-3 text-left">{r.label}</td>
+                  <td className="py-1.5 text-right">{r.a}</td>
+                  <td className="w-8 py-1.5 text-center text-slate-400">→</td>
+                  <td className="py-1.5 text-left">
+                    {diff ? <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">{r.b}</span> : r.b}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function PairedStrip({ best, current }: { best: CaseResult; current: CaseResult }) {
   const d = best.runs.map((r, k) => r.total_cost - current.runs[k].total_cost);
   const wins = d.filter((x) => x < 0).length;
@@ -362,8 +418,8 @@ function FrontierScatter({ evaluated, best, current, currentParams }: { evaluate
     const tip = (e: Evaluated) =>
       `<b>${e.params.slots} bays</b> · reg ${e.params.regularSlots} · p≥${(100 * e.params.regularRisk).toFixed(0)}% · ground ${(100 * e.params.urgentRisk).toFixed(0)}% · cap ${e.params.budget ?? "∞"}<br/>cost ${fmt.num(e.result.summary.total_cost, 1)} · failures ${fmt.num(e.result.summary.failures, 2)}`;
     return {
-      grid: { left: 60, right: 20, top: 36, bottom: 44 },
-      legend: { top: 0 },
+      grid: { left: 60, right: 20, top: 52, bottom: 44 },
+      legend: { top: 0, right: 0 },
       tooltip: {
         trigger: "item",
         formatter: (p: unknown) => {
@@ -396,10 +452,10 @@ function CapacityCurve({ evaluated }: { evaluated: Evaluated[] }) {
     });
     return {
       grid: [
-        { left: 60, right: 20, top: 30, height: "48%" },
+        { left: 60, right: 20, top: 50, height: "44%" },
         { left: 60, right: 20, top: "70%", bottom: 36 },
       ],
-      legend: { top: 0 },
+      legend: { top: 0, right: 0 },
       tooltip: { trigger: "axis", valueFormatter: (v) => (v === null || v === undefined ? "—" : fmt.num(Number(v), 2)) },
       axisPointer: { link: [{ xAxisIndex: "all" }] },
       xAxis: [

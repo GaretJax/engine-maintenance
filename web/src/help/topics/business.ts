@@ -106,17 +106,19 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     related: ["concept.replay", "studio.timeline"],
     tab: "studio",
   },
-  "pipeline.decisions": {
-    reading: ["dejonge2020"],
-    title: "Dispatch decisions",
+  "pipeline.results": {
+    title: "Results vs a baseline",
     area: "Pipeline overview",
-    summary: "Which engine occupied which bay, and when, in the first duration draw: the output of the dispatch rule applied to the calibrated risks.",
-    read: [
-      "Each bar is one job, coloured by why it started: preventive (risk threshold or optimizer), grounded at high risk, or corrective after a failure. Reserved bays are listed below regular ones.",
-      "The card value is the mean number of jobs per run over all draws.",
+    summary: "The bottom line of the working scenario: total cost, fleet availability and failures, against a baseline that uses no forecast (or the age-only forecast) on the same aircraft and duration draws.",
+    method: [
+      "**Cost reduction** = 1 − scenario total cost / baseline total cost, means over the paired draws. **Fleet availability** is the share of aircraft-cycles in service; its change is in percentage points. **Failures** are means over draws, so they can be fractional.",
+      "The baselines: *Run to failure* (only failed engines are serviced), *Oldest first* (free bays go to the oldest operating engines), *Random slots* (a seeded lottery) and *Age-only forecast* (your shop-floor rules, but with the naive forecast). The three benchmarks run rolling dispatch on shared bays with your number of bays.",
+      "The tornados show which cost drivers and operational measures moved, largest first.",
     ],
-    related: ["studio.shopfloor", "sidebar.shopfloor"],
-    tab: "studio",
+    read: ["Run to failure answers *what does maintenance planning buy at all*; the age-only forecast answers *what do the sensors add*."],
+    caveats: ["Exploratory: the same 132 engines were used to choose the models, so the gains are optimistic (winner's curse)."],
+    related: ["dashboard.tornado", "concept.references", "dashboard.forecasters"],
+    tab: "dashboard",
   },
   "pipeline.cost": {
     title: "Cost",
@@ -263,12 +265,29 @@ export const BUSINESS_TOPICS: HelpRegistry = {
   "dashboard.kpi.failures": {
     title: "Failures",
     area: "Dashboard",
-    summary: "Mean number of engines that failed in service during the replay, with the worst single draw below.",
+    summary: "Engines that failed in service during the replay, as a **mean over the paired duration draws**, with the range of whole-number counts per draw below.",
+    method: [
+      "The replay is run once per duration draw (10 by default). In each draw the count is a whole number; the KPI is their mean, so 1.3 means, for example, three draws with 2 failures and seven with 1.",
+      "Counts differ between draws because job lengths differ: a bay that frees up a cycle later can be the difference between servicing an engine and seeing it fail.",
+    ],
     read: [
       "Each failure costs the failure price, takes a longer corrective job (+5 cycles) and keeps the aircraft down while it waits for a bay.",
     ],
     caveats: ["Zero observed failures does not establish zero future risk; it is one validation fleet over a finite replay."],
     related: ["concept.overfitting"],
+  },
+  "dashboard.tornado": {
+    title: "What changed vs the baseline",
+    area: "Dashboard",
+    summary: "Two tornado charts of the differences between the baseline and the working scenario, on the same paired draws: one bar per item, largest change at the top.",
+    method: [
+      "**Cost drivers** are in cost units (mean per run): bay service (busy bay-cycles × service price), job setup, downtime, failures and idle bays. They add up to the change in total cost shown above the chart.",
+      "**Operations** are in % of the baseline value. An item that was zero in the baseline shows *new* and a pale bar capped at +200%; items that are zero in both are left out.",
+      "Each axis label shows *baseline → scenario*. Green is an improvement, red a deterioration; grey items (busy bay-cycles, preventive jobs, groundings, idle reserved capacity) have no better direction on their own.",
+    ],
+    read: ["Read the cost chart first: it shows which part of the bill moved, then the operations chart shows why (more failures, longer waits, more or fewer jobs)."],
+    caveats: ["Counts are means over draws; a change of 0.3 failures is a change in the average, not in any single run."],
+    related: ["dashboard.costs", "dashboard.table", "studio.baseline", "optimizer.changes"],
   },
   "dashboard.kpi.downtime": {
     title: "Downtime",
@@ -345,11 +364,12 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     area: "Scenario studio",
     summary: "The bays over time for one duration draw: a Gantt chart of jobs and a snapshot board at the playhead.",
     method: [
-      "Pick the draw with the buttons; play or drag the slider to move the playhead. Click a job to jump to it.",
-      "The board shows each bay's engine and progress, the queues of failed and grounded engines, and the highest-risk operating engines at that cycle.",
+      "**Duration draw** buttons pick which of the paired draws is shown (job lengths differ between draws, so the schedule does too). **▶ Play** animates the playhead; the slider (t = cycle) moves it by hand. Click a job in the Gantt chart to jump to its start.",
+      "The board shows each bay at the playhead (regular bays first, then reserved), with its engine and job progress, and three lists: **Failed, waiting for a bay**, **Grounded, waiting** and **Highest-risk operating (forecast)**, the engines dispatch would consider next.",
     ],
     read: [
-      "Colours: blue preventive, purple grounded at high risk, red corrective; triangles mark failures. Faded jobs finish after the replay ends.",
+      "Colours: blue preventive, purple grounded at high risk, red corrective; triangles mark failures. Faded jobs finish after the replay ends (\"In bay at end\"); the others end with the aircraft *Returned to service*.",
+      "What is shown follows the [[sidebar.shopfloor|shop-floor model]]: under *Batch reviews* jobs start in steps at review cycles; under *Rolling* a freed bay is refilled at once.",
     ],
     related: ["sidebar.shopfloor", "concept.replay"],
   },
@@ -482,6 +502,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     area: "Optimizer",
     summary: "The winner among tested configurations that satisfy the constraints, compared with your current configuration on the same draws.",
     read: [
+      "The table gives each parameter as *selected → optimized*; the KPIs show the optimized value with its change from your selected configuration.",
       "The strip below the KPIs gives the paired cost difference, its range across draws, and how many draws it wins.",
       "**Open in studio** loads it; **Apply & save** also stores it in My scenarios.",
     ],
@@ -490,6 +511,18 @@ export const BUSINESS_TOPICS: HelpRegistry = {
       "Winner's curse: expect it to look somewhat worse on new aircraft.",
     ],
     related: ["concept.overfitting", "concept.paired-draws"],
+  },
+  "optimizer.changes": {
+    title: "Selected → optimized",
+    area: "Optimizer",
+    summary: "What would change if you replaced the parameters in the scenario panel (selected) with the lowest-cost tested configuration (optimized).",
+    method: [
+      "**Parameters**: each shop-floor parameter the policy uses, selected → optimized; changed values are highlighted, unchanged ones are grey.",
+      "**Tornados**: the same comparison as on the Dashboard, with the selected configuration as the baseline: cost drivers in cost units and operations in % change, on the same paired draws.",
+    ],
+    read: ["A large saving that comes mostly from one driver (for example idle bays after removing bays) is only as good as that driver's price."],
+    caveats: ["Both sides use the same shop-floor model, prices and forecaster; only the parameters differ."],
+    related: ["optimizer.best", "dashboard.tornado", "sidebar.parameters"],
   },
   "optimizer.frontier": {
     reading: ["pareto"],
