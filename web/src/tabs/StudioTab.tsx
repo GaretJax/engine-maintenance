@@ -6,6 +6,7 @@ import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Badge, Button, Card, Caveat, Kpi, PageHeader, Segmented, Slider, Spinner } from "../components/ui";
 import { useData } from "../data/DataContext";
+import { HelpButton } from "../help/HelpUI";
 import { type CaseResult, runCase, runDetailed } from "../sim/run";
 import { type RunMetrics, regularBays } from "../sim/types";
 import { useStore } from "../state/store";
@@ -17,7 +18,9 @@ export function BaselinePicker({ options }: { options: BaselineOption[] }) {
   const current = options.find((o) => o.id === baseline);
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label className="text-[11px] font-medium text-slate-600">Compare against baseline</label>
+      <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+        Compare against baseline <HelpButton topic="studio.baseline" />
+      </label>
       <select
         className="max-w-xs rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
         value={baseline}
@@ -127,6 +130,7 @@ export function StudioTab() {
     <div className="space-y-4">
       <PageHeader
         title="Scenario studio"
+        help="studio.page"
         lead="One configuration, simulated live in your browser on the frozen validation fleet with paired service-duration draws. Change anything in the scenario panel; results update instantly."
       >
         <BaselinePicker options={options} />
@@ -142,20 +146,22 @@ export function StudioTab() {
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
-        <Kpi label="Total cost (mean)" value={fmt.num(s.total_cost, 0)} delta={costDelta} accent={SERIES[0]} sub={chosen.hindsight ? "Δ vs hindsight bound (≥ 0 gap)" : undefined} />
+        <Kpi help="studio.kpi.cost" label="Total cost (mean)" value={fmt.num(s.total_cost, 0)} delta={costDelta} accent={SERIES[0]} sub={chosen.hindsight ? "Δ vs hindsight bound (≥ 0 gap)" : undefined} />
         <Kpi
+          help="studio.kpi.failures"
           label="Failures"
           value={fmt.num(s.failures, 1)}
           sub={`max ${s.max_failures} in a draw`}
           delta={chosen.hindsight ? null : delta("failures")}
           accent={STATUS.critical}
         />
-        <Kpi label="Downtime" value={fmt.pct(s.downtime_pct)} sub={`${fmt.int(s.down_cycles)} aircraft-cycles`} delta={chosen.hindsight ? null : delta("downtime_pct")} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
-        <Kpi label="Active aircraft-cycles" value={fmt.pct(s.active_cycles_pct)} better="higher" delta={chosen.hindsight ? null : delta("active_cycles_pct")} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
-        <Kpi label="Bay utilization" value={fmt.pct(s.bay_utilization_pct)} better="none" delta={chosen.hindsight ? null : delta("bay_utilization_pct")} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
-        <Kpi label="Preventive jobs" value={fmt.num(s.preventive_jobs, 1)} better="none" delta={chosen.hindsight ? null : delta("preventive_jobs")} accent={JOB_COLORS.preventive} sub="incl. grounded starts" />
-        <Kpi label="Corrective jobs" value={fmt.num(s.corrective_jobs, 1)} delta={chosen.hindsight ? null : delta("corrective_jobs")} accent={JOB_COLORS.failed} />
+        <Kpi help="studio.kpi.downtime" label="Downtime" value={fmt.pct(s.downtime_pct)} sub={`${fmt.int(s.down_cycles)} aircraft-cycles`} delta={chosen.hindsight ? null : delta("downtime_pct")} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
+        <Kpi help="studio.kpi.active" label="Active aircraft-cycles" value={fmt.pct(s.active_cycles_pct)} better="higher" delta={chosen.hindsight ? null : delta("active_cycles_pct")} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
+        <Kpi help="studio.kpi.utilization" label="Bay utilization" value={fmt.pct(s.bay_utilization_pct)} better="none" delta={chosen.hindsight ? null : delta("bay_utilization_pct")} deltaFormat={(d) => `${fmt.signed(d, 1)} pp`} />
+        <Kpi help="studio.kpi.preventive" label="Preventive jobs" value={fmt.num(s.preventive_jobs, 1)} better="none" delta={chosen.hindsight ? null : delta("preventive_jobs")} accent={JOB_COLORS.preventive} sub="incl. grounded starts" />
+        <Kpi help="studio.kpi.corrective" label="Corrective jobs" value={fmt.num(s.corrective_jobs, 1)} delta={chosen.hindsight ? null : delta("corrective_jobs")} accent={JOB_COLORS.failed} />
         <Kpi
+          help="studio.kpi.waiting"
           label="Waiting at end"
           value={fmt.num(s.waiting_failed_at_end + s.waiting_grounded_at_end, 1)}
           sub={`${fmt.num(s.high_risk_triggers, 1)} groundings · ${fmt.num(s.in_service_at_end, 1)} in bay`}
@@ -176,10 +182,10 @@ export function StudioTab() {
       )}
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="Cost breakdown" subtitle="Mean per run · stacked by cost driver">
+        <Card help="studio.costs" title="Cost breakdown" subtitle="Mean per run · stacked by cost driver">
           <CostBars result={result} base={base} baseLabel={chosen.label} hindsight={chosen.hindsight ? hMean : null} />
         </Card>
-        <Card title="Paired comparison per duration draw" subtitle="Same engines and job durations in both arms; the spread shows sensitivity to durations, not to new fleets.">
+        <Card help="studio.paired" title="Paired comparison per duration draw" subtitle="Same engines and job durations in both arms; the spread shows sensitivity to durations, not to new fleets.">
           <PairedChart result={result} base={chosen.hindsight ? null : base} hindsight={chosen.hindsight ? hindsight : null} baseLabel={chosen.label} />
           {base && !chosen.hindsight && (
             <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
@@ -202,6 +208,7 @@ export function StudioTab() {
 
       <Card
         title="Shop floor"
+        help="studio.shopfloor"
         subtitle="Which engine is in which bay, and when. Click a job to jump the playhead. Faded jobs finish after the replay endpoint."
         actions={
           <>
@@ -241,15 +248,16 @@ export function StudioTab() {
 
       <div className="grid gap-4 xl:grid-cols-[2fr_3fr]">
         <div className="space-y-4">
-          <Card title="Fleet status over time" subtitle={`Draw ${rep}`}>
+          <Card help="studio.states" title="Fleet status over time" subtitle={`Draw ${rep}`}>
             <StateArea run={detail} n={n} cycles={cycles} tick={tick} />
           </Card>
-          <Card title="Where the aircraft ended up" subtitle={`Draw ${rep} · each aircraft has at most one job`}>
+          <Card help="studio.outcomes" title="Where the aircraft ended up" subtitle={`Draw ${rep} · each aircraft has at most one job`}>
             <OutcomeSankey run={detail} n={n} cycles={cycles} />
           </Card>
         </div>
         <Card
           title="Fleet timeline"
+          help="studio.timeline"
           subtitle="Every aircraft × cycle"
           actions={
             <Segmented

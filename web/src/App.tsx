@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { defaultScenario } from "./analysis/scenario";
 import { Sidebar } from "./components/Sidebar";
+import { HelpDrawer } from "./help/HelpUI";
+import { useHelp } from "./help/store";
 import { Spinner } from "./components/ui";
 import { DataProvider, useData } from "./data/DataContext";
 import { type TabId, useStore } from "./state/store";
@@ -44,6 +46,8 @@ function Shell() {
   const { ready, init, tab, setTab } = useStore();
   const [navOpen, setNavOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
+  const helpOpen = useHelp((s) => s.topic !== null);
+  const openHelp = useHelp((s) => s.open);
 
   useEffect(() => {
     if (!ready) init(defaultScenario(bundle));
@@ -89,6 +93,17 @@ function Shell() {
         </div>
         {navGroup("Business", BUSINESS)}
         {navGroup("Data science", SCIENCE)}
+        <button
+          type="button"
+          onClick={() => {
+            openHelp("index");
+            setNavOpen(false);
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm text-slate-300 hover:bg-slate-800/60 hover:text-white"
+        >
+          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-slate-700 text-[10px] font-bold text-slate-200">?</span>
+          Help topics
+        </button>
         <div className="absolute bottom-3 left-3 right-3 text-[10px] leading-snug text-slate-500">
           Snapshot exported {bundle.manifest.generated_at.slice(0, 10)} · {bundle.manifest.engine_count} replay engines ·{" "}
           {bundle.manifest.risk_horizon}-cycle risk
@@ -107,7 +122,7 @@ function Shell() {
       )}
       {sideOpen && current.sidebar && <div className="fixed inset-0 z-20 bg-black/20 xl:hidden" onClick={() => setSideOpen(false)} />}
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className={`min-w-0 flex-1 overflow-y-auto transition-[padding] duration-200 ${helpOpen ? "lg:pr-[420px]" : ""}`}>
         <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur lg:hidden">
           <button type="button" className="rounded border border-slate-300 px-2 py-1 text-sm" onClick={() => setNavOpen(true)}>
             ☰
@@ -118,6 +133,14 @@ function Shell() {
               Scenario ⚙
             </button>
           )}
+          <button
+            type="button"
+            aria-label="Help topics"
+            className={`${current.sidebar ? "" : "ml-auto"} flex h-7 w-7 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-600`}
+            onClick={() => openHelp("index")}
+          >
+            ?
+          </button>
         </div>
         {current.sidebar && (
           <div className="hidden px-6 pt-3 lg:block xl:hidden">
@@ -128,6 +151,7 @@ function Shell() {
         )}
         <div className="mx-auto max-w-[1500px] px-4 py-5 sm:px-6">{current.render()}</div>
       </main>
+      <HelpDrawer />
     </div>
   );
 }

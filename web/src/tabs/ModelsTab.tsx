@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { Badge, Card, Caveat, DataTable, PageHeader, Segmented } from "../components/ui";
 import { useData, useJson, useTable } from "../data/DataContext";
+import { HelpButton } from "../help/HelpUI";
 import { DIVERGING, MODEL_COLORS, SEQUENTIAL, TEXT, fmt } from "../theme";
 import { CalibrationSection } from "./ds/Calibration";
 import { BoostedGrid, NeuralCandidates, NeuralLoss, TunedForestGrid } from "./ds/HyperGrids";
@@ -60,12 +61,14 @@ export function ModelsTab() {
     <div className="space-y-5">
       <PageHeader
         title="Forecast models"
+        help="models.page"
         lead="Six frozen forecasters predict remaining useful life (point RUL, in cycles). Each is then calibrated into a probability of failure within 30 cycles. Point accuracy and probability quality are different questions — they are labelled separately throughout."
       >
         <div className="flex flex-wrap gap-1.5">
           {RUL_KEYS.map((k) => (
             <Badge key={k} color={modelColor(k)}>
               {modelShort(k)}
+              <HelpButton topic={`models.model.${k}`} />
             </Badge>
           ))}
         </div>
@@ -75,17 +78,18 @@ export function ModelsTab() {
         <code>*_risk</code> = calibrated probability that actual RUL ≤ 30 cycles (scored by Brier). Dispatch uses only the probabilities.
       </Caveat>
 
-      <Section title="Validation scorecard" lead="132 eligible validation inspections (FD001 17, FD002 49, FD003 19, FD004 47; 19 events). Metrics were not used to retune any model.">
+      <Section title="Validation scorecard" help="models.validation" lead="132 eligible validation inspections (FD001 17, FD002 49, FD003 19, FD004 47; 19 events). Metrics were not used to retune any model.">
         <Scorecard />
         <SubsetHeatmap />
       </Section>
 
-      <Section title="Sensor-window selection" lead="The reference forest compared trailing windows of 1–40 cycles with the same grouped CV folds and held-out inspections (fit engines only). Ties favor shorter windows.">
+      <Section title="Sensor-window selection" help="models.window" lead="The reference forest compared trailing windows of 1–40 cycles with the same grouped CV folds and held-out inspections (fit engines only). Ties favor shorter windows.">
         <WindowSelection />
       </Section>
 
       <Section
         title="Hyperparameter grids"
+        help="models.tuning"
         lead="Each family was tuned within subset by MAE pooled over individual held-out inspections (not the average of fold means), then refit on all fit engines of that subset. No validation-selected hybrid is formed."
       >
         <TunedForestGrid />
@@ -96,11 +100,11 @@ export function ModelsTab() {
         </div>
       </Section>
 
-      <Section title="What the models use" lead="All sensor models share the same 46 causal features at window 2: age, 3 raw settings, 21 current normalized sensors and 21 two-cycle trailing means.">
+      <Section title="What the models use" help="models.features" lead="All sensor models share the same 46 causal features at window 2: age, 3 raw settings, 21 current normalized sensors and 21 two-cycle trailing means.">
         <Importances />
       </Section>
 
-      <Section title="Calibration: point RUL → probability" lead="A decreasing logistic curve turns each model's point forecast into a 30-cycle failure probability. The event horizon (30 cycles) is unrelated to the 100-cycle replay length.">
+      <Section title="Calibration: point RUL → probability" help="models.calibration" lead="A decreasing logistic curve turns each model's point forecast into a 30-cycle failure probability. The event horizon (30 cycles) is unrelated to the 100-cycle replay length.">
         <CalibrationSection regular={s.regular_risk} urgent={s.urgent_risk} />
       </Section>
     </div>
@@ -164,7 +168,7 @@ function Scorecard() {
     ];
   }, [scores, risk]);
   return (
-    <Card title="Pooled validation scorecard" subtitle="MAE, RMSE, bias: point RUL (*_rul) in cycles. Brier: calibrated probability (*_risk), lower is better; dashed = constant calibration event rate (0.1240).">
+    <Card title="Pooled validation scorecard" help="models.scorecard" subtitle="MAE, RMSE, bias: point RUL (*_rul) in cycles. Brier: calibrated probability (*_risk), lower is better; dashed = constant calibration event rate (0.1240).">
       {charts ? (
         <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2 2xl:grid-cols-4">
           {charts.map((o, i) => (
@@ -248,6 +252,7 @@ function SubsetHeatmap() {
   return (
     <Card
       title="Model × subset"
+      help="models.subset-heatmap"
       subtitle={
         metric === "brier"
           ? "Brier of calibrated 30-cycle probabilities; the event-rate row is a constant baseline. Darker = worse."
@@ -256,17 +261,20 @@ function SubsetHeatmap() {
             : "Point RUL error on validation inspections; darker = larger error. The pooled column is computed over all 132 inspections — never an average of the subset columns."
       }
       actions={
-        <Segmented
-          size="sm"
-          value={metric}
-          onChange={setMetric}
-          options={[
-            { value: "mae", label: "MAE" },
-            { value: "rmse", label: "RMSE" },
-            { value: "bias", label: "Bias" },
-            { value: "brier", label: "Brier" },
-          ]}
-        />
+        <>
+          <Segmented
+            size="sm"
+            value={metric}
+            onChange={setMetric}
+            options={[
+              { value: "mae", label: "MAE" },
+              { value: "rmse", label: "RMSE" },
+              { value: "bias", label: "Bias" },
+              { value: "brier", label: "Brier" },
+            ]}
+          />
+          <HelpButton topic="models.metrics" />
+        </>
       }
     >
       {option ? <EChart option={option} height={metric === "brier" ? 300 : 270} /> : <Loading height={270} />}
@@ -376,6 +384,7 @@ function WindowSelection() {
         <Card
           className="xl:col-span-3"
           title="CV error by trailing window (reference forest)"
+          help="models.window-curve"
           subtitle="Selection used the pooled curve (thick). Subset curves are shown for context; their own minima are dots and were not used."
           actions={
             <Segmented
@@ -391,7 +400,7 @@ function WindowSelection() {
         >
           {curve ? <EChart option={curve} height={320} /> : <Loading height={320} />}
         </Card>
-        <Card className="xl:col-span-2" title="Windows 0 / 2 / 10 compared" subtitle="Fit-only grouped CV. Window 10 has no validation run.">
+        <Card className="xl:col-span-2" title="Windows 0 / 2 / 10 compared" help="models.window-compare" subtitle="Fit-only grouped CV. Window 10 has no validation run.">
           {compare ? <EChart option={compare} height={210} /> : <Loading />}
           {validationRows && (
             <div className="mt-2">
@@ -475,6 +484,7 @@ function Importances() {
     <>
       <Card
         title="Feature importances (top 12 per subset)"
+        help="models.importances"
         subtitle={
           model === "ridge_rul"
             ? "Ridge: standardized coefficients (signed; red raises predicted RUL, blue lowers it). Correlated features share and trade weight, so read magnitudes loosely."
@@ -507,7 +517,7 @@ function Importances() {
           the neural net export no importances in this snapshot, so none are shown for them (no proxy is invented).
         </p>
       </Card>
-      <Card title="Frozen hyperparameters per subset" subtitle="As stored with each fitted model. Age-only has no parameters (surviving-engine lookup).">
+      <Card title="Frozen hyperparameters per subset" help="models.params" subtitle="As stored with each fitted model. Age-only has no parameters (surviving-engine lookup).">
         {paramRows ? (
           <DataTable
             rows={paramRows}

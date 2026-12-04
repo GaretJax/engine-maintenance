@@ -1,6 +1,7 @@
 /** Shared helpers for the data-science tabs: row types, small stats, loaders, labels. */
 import type { ReactNode } from "react";
 import { Card, Spinner } from "../../components/ui";
+import { HelpButton } from "../../help/HelpUI";
 import type { EngineRow } from "../../data/bundle";
 import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, SUBSET_COLORS, rulToRisk } from "../../theme";
 
@@ -89,11 +90,27 @@ export function Ready({ when, children, height }: { when: unknown[]; children: (
   return <>{children()}</>;
 }
 
-export function Section({ id, title, lead, children }: { id?: string; title: string; lead?: ReactNode; children: ReactNode }) {
+export function Section({
+  id,
+  title,
+  lead,
+  children,
+  help,
+}: {
+  id?: string;
+  title: string;
+  lead?: ReactNode;
+  children: ReactNode;
+  /** Help topic id; shows a "?" next to the heading. */
+  help?: string;
+}) {
   return (
     <section id={id} className="space-y-3 pt-2">
       <div className="border-b border-slate-200 pb-1">
-        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900">
+          {title}
+          {help && <HelpButton topic={help} />}
+        </h2>
         {lead && <p className="mt-0.5 max-w-4xl text-xs text-slate-600">{lead}</p>}
       </div>
       {children}

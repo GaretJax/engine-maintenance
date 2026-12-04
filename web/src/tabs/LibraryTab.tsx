@@ -133,6 +133,7 @@ export function LibraryTab() {
     <div className="space-y-4">
       <PageHeader
         title="My scenarios"
+        help="library.page"
         lead="Named scenarios are stored in this browser only (localStorage) and survive reloads. Export them to move them to another machine or share them."
       >
         <div className="flex flex-wrap gap-2">
@@ -173,7 +174,7 @@ export function LibraryTab() {
       )}
 
       {showJson && (
-        <Card title="Scenarios as JSON" subtitle="Copy this text to keep a backup, or paste a previous export below to import it.">
+        <Card help="library.io" title="Scenarios as JSON" subtitle="Copy this text to keep a backup, or paste a previous export below to import it.">
           <textarea readOnly className="h-48 w-full rounded-md border border-slate-300 bg-slate-50 p-2 font-mono text-[11px]" value={exportText} />
           <div className="mt-3 flex gap-2">
             <textarea
@@ -227,7 +228,7 @@ function CurrentCard() {
   const dirty = active ? JSON.stringify(active.scenario) !== JSON.stringify(scenario) : true;
   const policy = findPolicy(bundle, scenario.policy);
   return (
-    <Card title="Working scenario" subtitle={active ? `Loaded from “${active.name}”${dirty ? " · modified" : ""}` : "Not saved yet"}>
+    <Card help="library.working" title="Working scenario" subtitle={active ? `Loaded from “${active.name}”${dirty ? " · modified" : ""}` : "Not saved yet"}>
       <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
         <div className="space-y-2 text-sm">
           <div className="flex flex-wrap gap-2">
@@ -354,6 +355,7 @@ function LensGroup({
           {sameAsCurrent && <Badge color={STATUS.good}>same as working scenario</Badge>}
         </span>
       }
+      help="library.group"
       subtitle={`Prices: ${prices} · ${assumptions}`}
     >
       {ok.length > 1 && <EChart option={option} height={Math.max(120, ok.length * 30 + 40)} />}

@@ -18,9 +18,10 @@ export function ForecastsTab() {
     <div className="space-y-5">
       <PageHeader
         title="Forecast explorer"
+        help="forecasts.page"
         lead="What each frozen model said about each replay engine, cycle by cycle, from its causal sensor prefix. Actual remaining life is shown only as hindsight to judge the forecasts — it is never available to a dispatch decision."
       />
-      <Section title="One engine through the replay" lead="Elapsed replay cycle 0 = the saved validation inspection. Forecasts stop when the untreated engine fails.">
+      <Section title="One engine through the replay" help="forecasts.trajectories" lead="Elapsed replay cycle 0 = the saved validation inspection. Forecasts stop when the untreated engine fails.">
         <EngineTrajectories regular={s.regular_risk} urgent={s.urgent_risk} horizon={s.cycles} />
       </Section>
       <Section title="Accuracy at the 132 validation inspections" lead="Point RUL forecasts at cycle 0 of the replay, against the actual remaining life of each engine.">
@@ -197,12 +198,14 @@ function EngineTrajectories({ regular, urgent, horizon }: { regular: number; urg
       <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
         <Card
           title="Point forecasts: predicted RUL per cycle (*_rul)"
+          help="forecasts.rul-trajectory"
           subtitle="Each model re-forecasts from the causal prefix available at that cycle. Dashed black = actual RUL, known only in hindsight."
         >
           <EChart option={rulOption} height={340} />
         </Card>
         <Card
           title="Calibrated 30-cycle failure probability per cycle (*_risk)"
+          help="forecasts.risk-trajectory"
           subtitle="Same calibration applied at every cycle (an assumption; not a per-cycle hazard). Red tint = the final 30 cycles before failure (hindsight event window)."
         >
           <EChart option={riskOption} height={340} />
@@ -210,6 +213,7 @@ function EngineTrajectories({ regular, urgent, horizon }: { regular: number; urg
       </div>
       <Card
         title="When would each model raise its hand?"
+        help="forecasts.lead-table"
         subtitle={`First replay cycle at which the untreated engine's probability reaches each snapshot threshold, versus failure at cycle ${e.failure_at} (hindsight). Actual dispatch also depends on policy, capacity and queue.`}
       >
         <DataTable
@@ -263,7 +267,7 @@ function InspectionScatter() {
         option: {
           title: {
             text: `${modelShort(k)}`,
-            subtext: `MAE ${mae.toFixed(2)} · bias ${fmt.signed(bias)}${zeros ? ` · ${zeros} zero-RUL fallbacks` : ""}`,
+            subtext: `MAE ${mae.toFixed(2)} · bias ${fmt.signed(bias)}${zeros ? ` · ${zeros} forecasts at 0` : ""}`,
             left: 0,
             top: 0,
             textStyle: { fontSize: 12, color: TEXT.primary },
@@ -308,6 +312,7 @@ function InspectionScatter() {
   return (
     <Card
       title="Predicted vs actual RUL at inspection"
+      help="forecasts.inspection-scatter"
       subtitle="Each point = one validation engine at its saved inspection. Points on the dashed y = x line are perfect; below it = the model expects failure sooner than it happened."
     >
       {charts ? (
@@ -433,6 +438,7 @@ function FleetHeatmap({ horizon, regular, urgent }: { horizon: number; regular: 
 
   return (
     <Card
+      help="forecasts.fleet-heatmap"
       title={`Fleet ${mode === "risk" ? "risk" : mode === "rul" ? "point-RUL" : "RUL-error"} heatmap · ${MODEL_SHORT[model]}`}
       subtitle={
         mode === "risk"

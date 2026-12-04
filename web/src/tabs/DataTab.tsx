@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { Badge, Card, Caveat, DataTable, Kpi, PageHeader, Segmented, Spinner } from "../components/ui";
 import { useData, useHistories, useTable } from "../data/DataContext";
+import { HelpButton } from "../help/HelpUI";
 import { NEUTRAL, SERIES, TEXT, fmt } from "../theme";
 import {
   Legend,
@@ -85,6 +86,7 @@ export function DataTab() {
     <div className="space-y-5">
       <PageHeader
         title="Data"
+        help="data.page"
         lead="NASA C-MAPSS run-to-failure histories: simulated turbofan degradation, split by whole engine into fit, calibration and validation partitions. Everything downstream — models, calibration and the maintenance replay — is built from these partitions."
       >
         <Badge>Simulated data · not maintenance records</Badge>
@@ -100,6 +102,7 @@ export function DataTab() {
 
       <Section
         title="Lifetimes and inspection ages"
+        help="data.inspection-draws"
         lead="Each calibration and validation engine received one seeded, uniform inspection draw in cycles 40–215. Draws at or after failure were dropped (not redrawn), so the replay starts from aircraft that are still operating."
       >
         {splits && draws ? <Lifetimes splits={splits} draws={draws} /> : <Loading height={320} />}
@@ -107,6 +110,7 @@ export function DataTab() {
 
       <Section
         title="Age-only baseline"
+        help="data.age-baseline"
         lead="The simplest forecaster: the mean remaining life of same-subset fit engines that survived to the same cycle (uncapped). Support shrinks with age; unsupported ages fall back to a zero-RUL forecast in aligned scoring."
       >
         {age ? <AgeBaseline rows={age} /> : <Loading height={320} />}
@@ -223,11 +227,12 @@ function Overview({ inventory, splits, draws }: { inventory: InventoryRow[]; spl
   return (
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Training engines" value={fmt.int(totals.engines)} sub="complete run-to-failure" accent="#334155" />
-        <Kpi label="Training cycles" value={fmt.int(totals.cycles)} sub="observations" />
-        <Kpi label="Subsets" value={String(inventory.length)} sub="FD001–FD004" />
-        <Kpi label="Fit engines" value={fmt.int(totals.fit)} sub="models + CV only" accent={PARTITION_COLORS.fit} />
+        <Kpi help="data.training-set" label="Training engines" value={fmt.int(totals.engines)} sub="complete run-to-failure" accent="#334155" />
+        <Kpi help="data.training-set" label="Training cycles" value={fmt.int(totals.cycles)} sub="observations" />
+        <Kpi help="data.training-set" label="Subsets" value={String(inventory.length)} sub="FD001–FD004" />
+        <Kpi help="data.fit-engines" label="Fit engines" value={fmt.int(totals.fit)} sub="models + CV only" accent={PARTITION_COLORS.fit} />
         <Kpi
+          help="data.calibration-cohort"
           label="Calibration"
           value={`${totals.calCohort}`}
           unit={`/ ${totals.cal}`}
@@ -235,6 +240,7 @@ function Overview({ inventory, splits, draws }: { inventory: InventoryRow[]; spl
           accent={PARTITION_COLORS.calibration}
         />
         <Kpi
+          help="data.validation-cohort"
           label="Validation = replay"
           value={`${totals.valCohort}`}
           unit={`/ ${totals.val}`}
@@ -247,11 +253,12 @@ function Overview({ inventory, splits, draws }: { inventory: InventoryRow[]; spl
         <Card
           className="xl:col-span-3"
           title="Engine split and inspection cohort"
+          help="data.split-flow"
           subtitle={`Whole engines are split within each subset (seed 15774): ~20% calibration, ~20% validation, rest fit. ${totals.drawn} inspections drawn; ${totals.excluded} fell at or after failure and were excluded.`}
         >
           <EChart option={sankey} height={300} />
         </Card>
-        <Card className="xl:col-span-2" title="Engines per subset and partition" subtitle="Splits are by engine, never by cycle, so correlated cycles never cross partitions.">
+        <Card className="xl:col-span-2" title="Engines per subset and partition" help="data.split-bars" subtitle="Splits are by engine, never by cycle, so correlated cycles never cross partitions.">
           <EChart option={splitBars} height={200} />
           <table className="mt-2 w-full text-xs tabular-nums">
             <thead>
@@ -288,7 +295,7 @@ function Overview({ inventory, splits, draws }: { inventory: InventoryRow[]; spl
         </Card>
       </div>
 
-      <Card title="Subset inventory" subtitle="Official test trajectories are listed for completeness only; they are not used downstream.">
+      <Card title="Subset inventory" help="data.inventory" subtitle="Official test trajectories are listed for completeness only; they are not used downstream.">
         <DataTable
           rows={inventory}
           columns={[
@@ -412,13 +419,13 @@ function Lifetimes({ splits, draws }: { splits: SplitRow[]; draws: DrawRow[] }) 
 
   return (
     <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-3">
-      <Card title="Lifetime distribution by subset and partition" subtitle="Cycles to failure per engine (box = quartiles, whiskers = min–max). Partitions have similar spreads by construction (random engine split).">
+      <Card title="Lifetime distribution by subset and partition" help="data.lifetime-box" subtitle="Cycles to failure per engine (box = quartiles, whiskers = min–max). Partitions have similar spreads by construction (random engine split).">
         <EChart option={box} height={300} />
       </Card>
-      <Card title="Inspection draw vs. failure" subtitle="Points below the dashed line were drawn at or after the engine's failure and were excluded (23 of 284).">
+      <Card title="Inspection draw vs. failure" help="data.draw-scatter" subtitle="Points below the dashed line were drawn at or after the engine's failure and were excluded (23 of 284).">
         <EChart option={scatter} height={300} />
       </Card>
-      <Card title="Inspection-age histogram" subtitle="10-cycle bins. Late draws are more often excluded because short-lived engines have already failed.">
+      <Card title="Inspection-age histogram" help="data.draw-histogram" subtitle="10-cycle bins. Late draws are more often excluded because short-lived engines have already failed.">
         <EChart option={hist} height={300} />
       </Card>
     </div>
@@ -505,12 +512,13 @@ function AgeBaseline({ rows }: { rows: AgeRow[] }) {
       <Card
         className="xl:col-span-2"
         title="Average useful cycles remaining by age"
+        help="data.age-curve"
         subtitle="Band = ±1 standard deviation of remaining life among survivors (variability across engines, not uncertainty of an individual forecast)."
         actions={<Segmented size="sm" value={focus} onChange={setFocus} options={SUBSETS.map((s) => ({ value: s, label: s }))} />}
       >
         <EChart option={curve} height={320} />
       </Card>
-      <Card title="Support (survivors)" subtitle="Fit engines still running at each age. The curve ends at the last fitted lifetime.">
+      <Card title="Support (survivors)" help="data.age-support" subtitle="Fit engines still running at each age. The curve ends at the last fitted lifetime.">
         <EChart option={support} height={320} />
         <p className="mt-2 text-[11px] text-slate-500">
           The empirical <code>age_failure_prob</code> in this table is <b>not</b> the logistic <code>age_risk</code> used for dispatch; the latter is
@@ -553,6 +561,7 @@ function EngineExplorer() {
   return (
     <Card
       title={`Sensor history · ${e.subset} engine ${e.engine_id}`}
+      help="data.engine-explorer"
       subtitle={
         <>
           Inspection (replay start) at age <b>{e.start_age}</b>; failure at age <b>{e.start_age + e.failure_at}</b>. The shaded span holds future readings
@@ -560,20 +569,24 @@ function EngineExplorer() {
         </>
       }
       actions={
-        <Segmented
-          size="sm"
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: "norm", label: "Normalized (per regime)" },
-            { value: "raw", label: "Raw" },
-          ]}
-        />
+        <>
+          <Segmented
+            size="sm"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "norm", label: "Normalized (per regime)" },
+              { value: "raw", label: "Raw" },
+            ]}
+          />
+          <HelpButton topic="data.normalization" />
+        </>
       }
     >
       <div className="space-y-3">
         <EnginePicker />
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <HelpButton topic="data.sensors" className="mr-0.5" />
           {Array.from({ length: 21 }, (_, k) => k + 1).map((s) => (
             <button
               key={s}

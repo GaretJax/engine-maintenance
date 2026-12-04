@@ -67,6 +67,13 @@ The zone must be active on Cloudflare; Wrangler creates the `cmapss` custom doma
 | `src/workers/` | Web Worker pool with chunked jobs, progress and cancellation; falls back to the main thread if workers are unavailable |
 | `src/tabs/` | Business tabs (pipeline, studio, landscape, optimizer, my scenarios) and data-science tabs (data, models, forecasts, CLI snapshot, caveats) |
 | `src/charts/` | Shop-floor graphics: bay Gantt, bay board, fleet heatmap, state area, outcome Sankey |
+| `src/help/` | Contextual help: topic registry (`topics/`), the right-side drawer and the `?` buttons, and `references.ts`, the further-reading catalogue |
+
+## Contextual help
+
+Muted `?` discs next to titles, charts, KPIs and form fields open a right-side drawer. Each topic gives the data source, method, how to read the element, caveats, related topics and further reading. *Help topics* in the navigation lists them all, with search, plus a reading list of the papers, documentation and data behind the methods.
+
+Topics live in `src/help/topics/*.ts` and accept `**bold**`, `*italic*`, `` `code` `` and `[[topic.id|label]]` links. Components take a `help="topic.id"` prop (`Card`, `PageHeader`, `Field`, `Kpi`) or render `<HelpButton topic="…" />`. Readings are cited by id from `references.ts`; add an entry only after checking that its DOI or URL resolves. `tests/help.test.ts` fails on any help id, link, related topic or reading id that does not exist.
 
 ## Comparison rules
 

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { Badge, Button, Card, Caveat, DataTable, Kpi, PageHeader, Progress, Segmented, Select } from "../components/ui";
 import { useData, useTable } from "../data/DataContext";
+import { HelpButton } from "../help/HelpUI";
 import { buildConfig, defaultAssumptions, defaultCosts, defaultParams } from "../sim/config";
 import { runCase } from "../sim/run";
 import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, STATUS, TEXT, fmt } from "../theme";
@@ -73,6 +74,7 @@ export function SnapshotTab() {
     <div className="space-y-5">
       <PageHeader
         title="CLI snapshot"
+        help="snapshot.page"
         lead="The committed outputs of the Python command line (simulate-maintenance and sweep-maintenance), shown as exported. Nothing on this page is recomputed except by the explicit verification button below."
       >
         <div className="flex flex-wrap gap-1.5">
@@ -90,6 +92,7 @@ export function SnapshotTab() {
 
       <Section
         title="Ordinary replay: six forecasters within each shop policy"
+        help="snapshot.replay"
         lead={`Default scenario: ${sc.slots} bays (${sc.regular_slots} regular in reserved policies), thresholds ${fmt.prob(sc.regular_risk)} preventive / ${fmt.prob(sc.urgent_risk)} grounding, prices service ${sc.costs.service}, downtime ${sc.costs.downtime}, failure ${sc.costs.failure}, idle ${sc.costs.idle}, setup ${sc.costs.setup} (dimensionless, illustrative). Bars = mean over the ${bundle.manifest.replications} paired draws; dots = individual draws.`}
       >
         {summary && runs && bound ? <ReplayFacets summary={summary} runs={runs} bound={bound} /> : <Loading height={400} />}
@@ -97,6 +100,7 @@ export function SnapshotTab() {
 
       <Section
         title="Exploratory resource sweep"
+        help="snapshot.sweep"
         lead="Grid over total bays (5, 7, 10, 12, 15), regular split and applicable thresholds, run independently within each shop policy. 776 configurations × 10 paired draws = 7,760 replays."
       >
         <Caveat title="LIMITATION">{bundle.manifest.limitation}</Caveat>
@@ -110,6 +114,7 @@ export function SnapshotTab() {
 
       <Section
         title="Verify the browser simulator"
+        help="snapshot.verify"
         lead="Every figure in the other tabs is simulated live in your browser by a TypeScript port of the Python replay. Re-run all 57 policy/model combinations here and compare with the CLI's maintenance_runs export."
       >
         {runs ? <Verify expected={runs} /> : <Loading />}
@@ -206,10 +211,12 @@ function ReplayFacets({ summary, runs, bound }: { summary: SummaryRow[]; runs: R
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-slate-600">Metric</span>
         <Segmented size="sm" value={metric} onChange={setMetric} options={METRICS.map((x) => ({ value: x.value, label: x.label }))} />
+        <HelpButton topic="snapshot.metric" />
       </div>
       <div className="grid gap-3 [&>*]:min-w-0 md:grid-cols-2 2xl:grid-cols-3">
         {facets.map((f) => (
-          <Card key={f.p} pad={false} className="p-2">
+          <Card key={f.p} pad={false} className="relative p-2">
+            <HelpButton topic="snapshot.policy-panel" className="absolute right-2 top-2 z-10" />
             <EChart option={f.option} height={200} />
           </Card>
         ))}
@@ -218,15 +225,17 @@ function ReplayFacets({ summary, runs, bound }: { summary: SummaryRow[]; runs: R
         <Card
           className="xl:col-span-3"
           title="Rolling / shared lens: forecasters, no-forecast references and the hindsight bound"
+          help="snapshot.rolling-lens"
           subtitle="The three no-forecast references run rolling/shared, so they belong in this lens only. The hindsight value is a cost lower bound from an LP with known failure times — not a policy, schedule or failure count — and applies only here (rolling, shared bays, no grounding)."
         >
           <EChart option={refOption} height={290} />
           {metric !== "total_cost" && <p className="text-[11px] text-slate-500">The hindsight bound is shown only for total cost.</p>}
         </Card>
-        <Card className="xl:col-span-2" title="Hindsight cost lower bound per draw" subtitle="One time-indexed LP per paired duration draw (fractional starts allowed).">
+        <Card className="xl:col-span-2" title="Hindsight cost lower bound per draw" help="snapshot.hindsight" subtitle="One time-indexed LP per paired duration draw (fractional starts allowed).">
           <div className="grid grid-cols-2 gap-3">
-            <Kpi label="Mean lower bound" value={fmt.num(hindsight, 1)} sub="rolling / shared only" accent="#0f172a" />
+            <Kpi help="snapshot.hindsight" label="Mean lower bound" value={fmt.num(hindsight, 1)} sub="rolling / shared only" accent="#0f172a" />
             <Kpi
+              help="snapshot.best-forecast"
               label="Best forecast here"
               value={fmt.num(Math.min(...summary.filter((s) => s.policy === "rolling_shared").map((s) => s.total_cost)), 1)}
               sub="mean total cost, rolling / shared"
@@ -249,6 +258,7 @@ function ReplayFacets({ summary, runs, bound }: { summary: SummaryRow[]; runs: R
       </div>
       <Card
         title="Policy detail (CLI maintenance_summary)"
+        help="snapshot.policy-detail"
         subtitle="Means over paired draws for one policy. Heat shading compares forecasters within this policy only."
         actions={
           <Select
@@ -380,7 +390,8 @@ function SweepFacets({ rows }: { rows: SweepRow[] }) {
       </div>
       <div className="grid gap-3 [&>*]:min-w-0 md:grid-cols-2 2xl:grid-cols-3">
         {facets.map((f) => (
-          <Card key={f.p} pad={false} className="p-2">
+          <Card key={f.p} pad={false} className="relative p-2">
+            <HelpButton topic="snapshot.sweep-panel" className="absolute right-2 top-2 z-10" />
             <EChart option={f.option} height={240} />
           </Card>
         ))}
@@ -392,6 +403,7 @@ function SweepFacets({ rows }: { rows: SweepRow[] }) {
       <div className="grid gap-4 [&>*]:min-w-0 2xl:grid-cols-2">
         <Card
           title="Illustrative filter, within each policy"
+          help="snapshot.sweep-filter"
           subtitle="Lowest mean-cost grid configuration using no more total bays and no more mean failures than that policy's current configuration (the CLI's example filter, not an operational failure limit). Rows are not comparable with each other."
         >
           <DataTable
@@ -411,6 +423,7 @@ function SweepFacets({ rows }: { rows: SweepRow[] }) {
         </Card>
         <Card
           title="Frontier rows for one policy"
+          help="snapshot.frontier"
           subtitle="Non-dominated configurations at the recorded prices, plus the current configuration (highlighted)."
           actions={<Select value={detail} onChange={setDetail} options={policies.map((p) => ({ value: p, label: POLICY_LABELS[p] }))} />}
         >
@@ -485,11 +498,15 @@ function Verify({ expected }: { expected: RunRow[] }) {
   return (
     <Card
       title="Browser vs CLI parity"
+      help="snapshot.verify"
       subtitle={`Default scenario, ${new Set(expected.map((r) => `${r.policy}|${r.model}`)).size} policy/model combinations × ${bundle.manifest.replications} paired draws = ${expected.length} runs. Compares total cost and failures of every run with maintenance_runs. Runs on the main thread, yielding between combinations.`}
       actions={
-        <Button variant="primary" onClick={run} disabled={state?.running}>
-          {state?.running ? "Verifying…" : state ? "Run again" : "Verify browser simulator"}
-        </Button>
+        <>
+          <Button variant="primary" onClick={run} disabled={state?.running}>
+            {state?.running ? "Verifying…" : state ? "Run again" : "Verify browser simulator"}
+          </Button>
+          <HelpButton topic="snapshot.verify-run" />
+        </>
       }
     >
       {!state ? (

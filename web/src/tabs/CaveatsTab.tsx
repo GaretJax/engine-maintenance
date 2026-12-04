@@ -222,10 +222,11 @@ export function CaveatsTab() {
     <div className="space-y-5">
       <PageHeader
         title="Caveats & method"
+        help="caveats.page"
         lead="Every warning the command line and documentation retain, plus the method notes needed to read the other tabs correctly. Nothing here is hidden behind help text elsewhere."
       />
 
-      <Card title="The principle behind every comparison in this app">
+      <Card title="The principle behind every comparison in this app" help="concept.lens">
         <div className="grid gap-4 [&>*]:min-w-0 md:grid-cols-2">
           <div className="rounded-lg border border-red-200 bg-red-50/60 p-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-red-800">Lenses — never compared</div>
@@ -272,6 +273,7 @@ export function CaveatsTab() {
                   {g.title}
                 </span>
               }
+              help={`caveats.${g.id}`}
               className="h-full"
             >
               <ul className="space-y-2">
@@ -287,7 +289,7 @@ export function CaveatsTab() {
       </div>
 
       <div id="cav-browser" className="scroll-mt-16">
-        <Card title="What runs in the browser — and how we know it matches" subtitle="This is a static site: no Python service and no server-side computation.">
+        <Card title="What runs in the browser — and how we know it matches" help="caveats.browser" subtitle="This is a static site: no Python service and no server-side computation.">
           <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-3">
             <Step n={1} title="Precomputed once, offline">
               <code>engine-maintenance export-web</code> loads the frozen scikit-learn models and scores every replay engine at every reachable

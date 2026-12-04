@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { EChart, type EChartsOption } from "../../components/EChart";
 import { Card, Caveat, Segmented } from "../../components/ui";
 import { useTable } from "../../data/DataContext";
+import { HelpButton } from "../../help/HelpUI";
 import { DIVERGING, SEQUENTIAL, TEXT, fmt } from "../../theme";
 import { Loading, SUBSETS, dot } from "./common";
 
@@ -139,6 +140,7 @@ export function TunedForestGrid() {
   return (
     <Card
       title="Tuned forest: depth × minimum leaf rows (grouped 3-fold CV MAE)"
+      help="models.tuned-forest-grid"
       subtitle="48 trees, fixed fractions; reference forest = depth 12, leaf 8; ∞ = unbounded depth. ★ = CV winner (rank 1) within the subset. Hover a cell for fold-level scores."
       actions={<ModeToggle mode={mode} setMode={setMode} />}
     >
@@ -190,6 +192,7 @@ export function BoostedGrid() {
   return (
     <Card
       title="Boosted trees: max leaf nodes × minimum leaf rows (CV MAE)"
+      help="models.boosted-grid"
       subtitle="Histogram gradient boosting, 100 iterations, learning rate 0.06 (not tuned). Reference = 15 leaves, leaf 20."
       actions={<ModeToggle mode={mode} setMode={setMode} />}
     >
@@ -233,15 +236,18 @@ export function BoostedGrid() {
 
 function ModeToggle({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
-    <Segmented
-      size="sm"
-      value={mode}
-      onChange={setMode}
-      options={[
-        { value: "delta", label: "Δ vs reference" },
-        { value: "mae", label: "CV MAE" },
-      ]}
-    />
+    <>
+      <Segmented
+        size="sm"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "delta", label: "Δ vs reference" },
+          { value: "mae", label: "CV MAE" },
+        ]}
+      />
+      <HelpButton topic="models.grid-mode" />
+    </>
   );
 }
 
@@ -271,6 +277,7 @@ export function NeuralCandidates() {
   return (
     <Card
       title="Neural net: matched-parameter width/depth candidates"
+      help="models.neural-candidates"
       subtitle="Δ CV MAE vs the 24-unit one-layer reference. Pairs are matched on trainable parameters (577/579, 1,153/1,161, 2,305/2,307), so depth is not just a bigger model. ★ = CV winner."
     >
       {!metrics || !folds ? (
@@ -390,6 +397,7 @@ export function NeuralLoss() {
   return (
     <Card
       title="Neural training loss by epoch"
+      help="models.neural-loss"
       subtitle="Adam, up to 500 epochs; stops when training loss fails to improve by 0.0005 for 15 epochs. End labels = epochs run. The final refit trains only the CV winner."
       actions={
         <>

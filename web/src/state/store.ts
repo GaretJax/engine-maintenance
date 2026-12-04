@@ -9,6 +9,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { Assumptions, Costs, Params } from "../sim/types";
+import type { RulKey } from "../tabs/ds/common";
 
 export interface Scenario {
   policy: string;
@@ -56,6 +57,8 @@ interface State {
   activeSavedId: string | null;
   baseline: BaselineId;
   tab: TabId;
+  /** Forecast models tab: the comparison overview or one model's section (not persisted). */
+  modelView: "overview" | RulKey;
   replication: number;
   init: (defaults: Scenario) => void;
   setScenario: (patch: Partial<Scenario>) => void;
@@ -65,6 +68,7 @@ interface State {
   resetScenario: () => void;
   setBaseline: (b: BaselineId) => void;
   setTab: (t: TabId) => void;
+  setModelView: (v: "overview" | RulKey) => void;
   setReplication: (r: number) => void;
   saveAs: (name: string, notes?: string) => string;
   updateSaved: (id: string) => void;
@@ -122,6 +126,7 @@ export const useStore = create<State>()(
       activeSavedId: null,
       baseline: "default-params",
       tab: "pipeline",
+      modelView: "overview",
       replication: 1,
       init: (defaults) =>
         set((s) => ({
@@ -149,6 +154,10 @@ export const useStore = create<State>()(
         } catch {
           /* ignore */
         }
+      },
+      setModelView: (modelView) => {
+        set({ modelView });
+        if (get().tab !== "models") get().setTab("models");
       },
       setReplication: (replication) => set({ replication }),
       saveAs: (name, notes = "") => {

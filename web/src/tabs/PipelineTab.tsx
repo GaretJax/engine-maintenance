@@ -10,6 +10,7 @@ import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Button, Card, Caveat, PageHeader, Spinner } from "../components/ui";
 import { useData, useJson, useTable } from "../data/DataContext";
+import { HelpButton } from "../help/HelpUI";
 import { runCase, runDetailed } from "../sim/run";
 import { regularBays } from "../sim/types";
 import { type TabId, useStore } from "../state/store";
@@ -156,6 +157,7 @@ export function PipelineTab() {
     <div className="space-y-4">
       <PageHeader
         title="From sensor data to shop-floor cost"
+        help="pipeline.page"
         lead={
           <>
             How the working scenario is produced: frozen forecasters score the validation engines, a calibrated {m.risk_horizon}-cycle failure
@@ -179,6 +181,7 @@ export function PipelineTab() {
               <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[9px] text-slate-600">{i + 1}</span>
                 <span className="truncate">{st.title}</span>
+                <HelpButton topic={`pipeline.${st.id}`} />
                 <span className="ml-auto shrink-0 rounded px-1 text-[9px] font-medium normal-case tracking-normal" style={{ background: PHASE[st.id].bg, color: PHASE[st.id].fg }}>
                   {PHASE[st.id].label}
                 </span>
@@ -201,6 +204,7 @@ export function PipelineTab() {
 
       <Card
         title={stages.find((x) => x.id === stage)!.title}
+        help={`pipeline.${stage}`}
         actions={
           <StageLink stage={stage} go={go} />
         }

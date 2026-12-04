@@ -6,6 +6,7 @@ import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Badge, Button, Card, Caveat, DataTable, Field, Kpi, NumberInput, PageHeader, Progress, Stat } from "../components/ui";
 import { useData } from "../data/DataContext";
+import { HelpButton } from "../help/HelpUI";
 import { applicableParams } from "../sim/config";
 import { type CaseResult, paretoMask, runCase } from "../sim/run";
 import type { Params } from "../sim/types";
@@ -164,6 +165,7 @@ export function OptimizerTab() {
     <div className="space-y-4">
       <PageHeader
         title="Optimizer"
+        help="optimizer.page"
         lead={
           <>
             Holds the shop-floor model, prices and forecaster fixed and searches the shop-floor parameters by simulating every grid point in parallel web
@@ -183,7 +185,7 @@ export function OptimizerTab() {
       </Caveat>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(320px,1fr)_2fr]">
-        <Card title="③ Search space" subtitle="Only parameters used by this shop-floor model are searched.">
+        <Card help="optimizer.space" title="③ Search space" subtitle="Only parameters used by this shop-floor model are searched.">
           <div className="space-y-3">
             <RangeInput label="Total bays" value={bays} onChange={setBays} step={1} />
             {use.regularSplit && (
@@ -205,7 +207,9 @@ export function OptimizerTab() {
               {grid.length > 5000 && <div className="mt-1 text-amber-700">Large grid — consider a coarse pass, then “Refine around best”.</div>}
             </div>
             <div className="border-t border-slate-100 pt-3">
-              <div className="mb-2 text-xs font-semibold text-slate-700">Constraints</div>
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                Constraints <HelpButton topic="optimizer.constraints" />
+              </div>
               <label className="mb-2 flex items-center gap-2 text-xs text-slate-700">
                 <input type="checkbox" checked={failCapFromCurrent} onChange={(e) => setFailCapFromCurrent(e.target.checked)} />
                 Mean failures ≤ current configuration ({current ? fmt.num(current.summary.failures, 2) : "—"})
@@ -255,6 +259,7 @@ export function OptimizerTab() {
               {best ? (
                 <Card
                   title="Lowest mean-cost tested configuration"
+                  help="optimizer.best"
                   subtitle={`${fmt.int(evaluated.length)} configurations in ${fmt.num(results.seconds, 1)} s · ${ranked.length} satisfy the constraints`}
                   actions={
                     <>
@@ -290,14 +295,14 @@ export function OptimizerTab() {
                 </Caveat>
               )}
               <div className="grid gap-4 2xl:grid-cols-2">
-                <Card title="Cost vs failures" subtitle="Every tested configuration. Pareto frontier on (bays, mean failures, mean cost) within this lens.">
+                <Card help="optimizer.frontier" title="Cost vs failures" subtitle="Every tested configuration. Pareto frontier on (bays, mean failures, mean cost) within this lens.">
                   <FrontierScatter evaluated={evaluated} best={best} current={current} currentParams={scenario.params} />
                 </Card>
-                <Card title="Cost of capacity" subtitle="Lowest feasible mean cost and its failures for each total bay count.">
+                <Card help="optimizer.capacity" title="Cost of capacity" subtitle="Lowest feasible mean cost and its failures for each total bay count.">
                   <CapacityCurve evaluated={evaluated} />
                 </Card>
               </div>
-              <Card title="Best tested configurations" subtitle="Feasible only; click a row to apply it to the scenario.">
+              <Card help="optimizer.table" title="Best tested configurations" subtitle="Feasible only; click a row to apply it to the scenario.">
                 <DataTable
                   rows={ranked.slice(0, 25)}
                   onRowClick={(e) => setParams(e.params)}

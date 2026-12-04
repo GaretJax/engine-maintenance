@@ -165,6 +165,7 @@ export function LandscapeTab() {
     <div className="space-y-4">
       <PageHeader
         title="Parameter landscape"
+        help="landscape.page"
         lead="Holds the shop-floor model and prices fixed, then maps how the shop-floor parameters and the forecaster change the outcome. Click any heatmap cell to load that configuration into the scenario."
       />
       <div className="flex flex-wrap gap-2">
@@ -180,7 +181,7 @@ export function LandscapeTab() {
 
       {comparison && <ModelComparison rows={comparison} metric={def} current={scenario.model} onPick={(k) => setScenario({ model: k })} />}
 
-      <Card title="③ × ④ Sweep" subtitle="Each cell is a full paired replay. Parameters not swept keep the scenario's values.">
+      <Card help="landscape.sweep" title="③ × ④ Sweep" subtitle="Each cell is a full paired replay. Parameters not swept keep the scenario's values.">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Forecast models">
             <div className="flex flex-wrap gap-1">
@@ -257,7 +258,7 @@ export function LandscapeTab() {
             <span className="text-xs text-slate-500">{def.better === "lower" ? "lower is better" : "higher is better"} · ★ best cell per model · ◆ current scenario</span>
           </div>
           <Heatmaps results={results} metric={def} scenario={scenario} onPick={(c) => setScenario({ model: c.model, params: c.params })} />
-          <Card title="Capacity envelope" subtitle={`Best ${def.label.toLowerCase()} over the swept ${results.axis ? AXIS_LABEL[results.axis].toLowerCase() : "values"}, per bay count.`}>
+          <Card help="landscape.envelope" title="Capacity envelope" subtitle={`Best ${def.label.toLowerCase()} over the swept ${results.axis ? AXIS_LABEL[results.axis].toLowerCase() : "values"}, per bay count.`}>
             <Envelope results={results} metric={def} />
           </Card>
         </>
@@ -319,6 +320,7 @@ function ModelComparison({
   return (
     <Card
       title="Forecasters at the current parameters"
+      help="landscape.models"
       subtitle="Same shop-floor model, prices and parameters; only the forecast driving dispatch changes. Grey bars are no-forecast benchmarks (rolling / shared, same bays). Click a model to select it."
       actions={<Select value={shown} onChange={setShown} options={METRICS.map((x) => ({ value: x.key, label: x.label }))} />}
     >
@@ -407,6 +409,7 @@ function Heatmaps({
   const rows = results.axis ? results.ys : [null];
   return (
     <Card
+      help="landscape.heatmaps"
       title={`${metric.label} by bays × ${results.axis ? AXIS_LABEL[results.axis].toLowerCase() : "configuration"}`}
       subtitle="One panel per forecaster, all on the same colour scale. Empty cells are invalid combinations."
       actions={

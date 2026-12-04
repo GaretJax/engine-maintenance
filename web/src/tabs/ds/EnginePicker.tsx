@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import { Button, Select } from "../../components/ui";
+import { HelpButton } from "../../help/HelpUI";
 import { useData } from "../../data/DataContext";
 import { SUBSETS, subsetColor } from "./common";
 
@@ -76,7 +77,10 @@ export function EnginePicker() {
         />
       </label>
       <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-medium text-slate-600">
-        Replay engine ({list.length})
+        <span className="inline-flex items-center gap-1">
+          Replay engine ({list.length})
+          <HelpButton topic="data.engine-picker" />
+        </span>
         <select
           className="max-w-[16rem] rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
           value={engine}

@@ -16,7 +16,7 @@ interface RiskMetric {
   observed_rate: number;
   brier: number;
 }
-interface ReliabilityRow {
+export interface ReliabilityRow {
   model: string;
   bin_lower: number;
   bin_upper: number;
@@ -116,6 +116,7 @@ export function CalibrationSection({ regular, urgent }: { regular: number; urgen
         <Card
           className="xl:col-span-3"
           title={`Calibration curves: point RUL (*_rul) → ${cal?.horizon ?? 30}-cycle failure probability (*_risk)`}
+          help="models.calibration-curves"
           subtitle={
             cal
               ? `One logistic curve per model, fit on ${cal.inspections} calibration inspections (${cal.events} events) with the calibration mean/scale of predicted RUL; subsets pooled. Probability = logistic(intercept + slope × (RUL − center) / scale).`
@@ -127,6 +128,7 @@ export function CalibrationSection({ regular, urgent }: { regular: number; urgen
         <Card
           className="xl:col-span-2"
           title="Same risk ≠ same RUL cutoff"
+          help="models.risk-cutoffs"
           subtitle="Predicted RUL at which each calibrated curve crosses the snapshot thresholds. A shared risk threshold implies a model-specific RUL cutoff."
         >
           {cutoffs ? (
@@ -161,6 +163,7 @@ export function CalibrationSection({ regular, urgent }: { regular: number; urgen
 
       <Card
         title="Reliability on the 132 validation inspections"
+        help="models.reliability"
         subtitle="Mean predicted probability vs observed event rate per bin (edges 0, 10, 25, 50, 75, 100%; empty bins omitted). Whiskers = 95% Wilson intervals for the observed bin rate; marker area ∝ inspections. Diagonal = perfect calibration."
       >
         {reliability ? (
@@ -177,6 +180,7 @@ export function CalibrationSection({ regular, urgent }: { regular: number; urgen
 
       <Card
         title="Brier score at the 30-cycle horizon"
+        help="models.brier"
         subtitle="Validation inspections only. Skill = 1 − Brier / Brier of the constant calibration event rate (higher is better). Per-subset event counts are small."
       >
         {brierRows ? (
@@ -223,7 +227,7 @@ export function CalibrationSection({ regular, urgent }: { regular: number; urgen
   );
 }
 
-function Reliability({ model, rows }: { model: string; rows: ReliabilityRow[] }) {
+export function Reliability({ model, rows }: { model: string; rows: ReliabilityRow[] }) {
   const option = useMemo<EChartsOption>(() => {
     const color = MODEL_COLORS[model];
     return {

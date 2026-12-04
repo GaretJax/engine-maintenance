@@ -1,5 +1,6 @@
 /** Small, dependency-free UI primitives used across tabs. */
 import { useState, type ReactNode } from "react";
+import { HelpButton } from "../help/HelpUI";
 import { fmt } from "../theme";
 
 export function Card({
@@ -9,6 +10,7 @@ export function Card({
   children,
   className = "",
   pad = true,
+  help,
 }: {
   title?: ReactNode;
   subtitle?: ReactNode;
@@ -16,13 +18,20 @@ export function Card({
   children: ReactNode;
   className?: string;
   pad?: boolean;
+  /** Help topic id; shows a "?" next to the title. */
+  help?: string;
 }) {
   return (
     <section className={`rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
-      {(title || actions) && (
+      {(title || actions || help) && (
         <header className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3">
           <div className="min-w-0">
-            {title && <h3 className="text-sm font-semibold text-slate-900">{title}</h3>}
+            {title && (
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <span className="min-w-0">{title}</span>
+                {help && <HelpButton topic={help} />}
+              </h3>
+            )}
             {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -33,11 +42,14 @@ export function Card({
   );
 }
 
-export function PageHeader({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) {
+export function PageHeader({ title, lead, children, help }: { title: string; lead?: ReactNode; children?: ReactNode; help?: string }) {
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
+        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-slate-900">
+          {title}
+          {help && <HelpButton topic={help} />}
+        </h1>
         {lead && <p className="mt-1 max-w-3xl text-sm text-slate-600">{lead}</p>}
       </div>
       {children}
@@ -113,11 +125,14 @@ export function Segmented<T extends string>({
   );
 }
 
-export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+export function Field({ label, hint, children, help }: { label: ReactNode; hint?: ReactNode; children: ReactNode; help?: string }) {
   return (
     <label className="block">
       <span className="mb-1 flex items-baseline justify-between gap-2 text-[11px] font-medium text-slate-600">
-        <span>{label}</span>
+        <span className="inline-flex items-center gap-1">
+          {label}
+          {help && <HelpButton topic={help} />}
+        </span>
         {hint && <span className="font-normal text-slate-400">{hint}</span>}
       </span>
       {children}
@@ -289,7 +304,9 @@ export function Kpi({
   better = "lower",
   sub,
   accent,
+  help,
 }: {
+  help?: string;
   label: string;
   value: string;
   unit?: string;
@@ -309,7 +326,10 @@ export function Kpi({
   return (
     <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
       {accent && <span className="absolute inset-y-0 left-0 w-1" style={{ background: accent }} />}
-      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="flex items-start justify-between gap-1 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+        <span>{label}</span>
+        {help && <HelpButton topic={help} />}
+      </div>
       <div className="mt-1 flex items-baseline gap-1">
         <span className="text-2xl font-semibold tabular-nums text-slate-900">{value}</span>
         {unit && <span className="text-xs text-slate-500">{unit}</span>}

@@ -13,6 +13,7 @@ import { useData } from "../data/DataContext";
 import { applicableParams, validateConfig } from "../sim/config";
 import { useStore } from "../state/store";
 import { MODEL_COLORS, POLICY_LABELS } from "../theme";
+import { HelpButton } from "../help/HelpUI";
 import { Button, Field, NumberInput, Segmented, Slider } from "./ui";
 
 export const PRICE_PRESETS = [
@@ -23,13 +24,16 @@ export const PRICE_PRESETS = [
   { id: "setup", label: "Costly job setup (setup 5)", patch: { setup: 5 } },
 ] as const;
 
-function Step({ n, title, sub, children, open: initial = true }: { n: number; title: string; sub?: ReactNode; children: ReactNode; open?: boolean }) {
+function Step({ n, title, sub, children, open: initial = true, help }: { n: number; title: string; sub?: ReactNode; children: ReactNode; open?: boolean; help?: string }) {
   const [open, setOpen] = useState(initial);
   return (
     <div className="border-b border-slate-200 px-4 py-3">
       <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(!open)}>
         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">{n}</span>
-        <span className="flex-1 text-sm font-semibold text-slate-900">{title}</span>
+        <span className="flex flex-1 items-center gap-1.5 text-sm font-semibold text-slate-900">
+          {title}
+          {help && <HelpButton topic={help} />}
+        </span>
         <span className="text-xs text-slate-400">{open ? "−" : "+"}</span>
       </button>
       {sub && <div className="mt-1 pl-7 text-[11px] text-slate-500">{sub}</div>}
@@ -57,7 +61,9 @@ export function SaveBar() {
     <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[11px] uppercase tracking-wide text-slate-500">Working scenario</div>
+          <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-slate-500">
+            Working scenario <HelpButton topic="sidebar.working" />
+          </div>
           <div className="truncate text-sm font-semibold text-slate-900" title={active?.name}>
             {active ? active.name : "Unsaved scenario"}
             {active && dirty && <span className="ml-1 text-xs font-normal text-amber-700">· modified</span>}
@@ -136,6 +142,7 @@ export function Sidebar() {
       <Step
         n={1}
         title="Shop-floor model"
+        help="sidebar.shopfloor"
         sub={
           <>
             <b className="text-slate-700">{POLICY_LABELS[scenario.policy]}</b> — a view of reality, held fixed when comparing.
@@ -171,7 +178,9 @@ export function Sidebar() {
           />
         </Field>
         <details className="rounded-md border border-slate-200 px-2 py-1.5">
-          <summary className="cursor-pointer text-[11px] font-medium text-slate-600">Scenario assumptions (clock, durations, draws)</summary>
+          <summary className="cursor-pointer text-[11px] font-medium text-slate-600">
+            Scenario assumptions (clock, durations, draws) <HelpButton topic="sidebar.assumptions" className="ml-1" />
+          </summary>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <Field label="Replay cycles">
               <NumberInput value={a.cycles} min={1} max={m.cycles_available} onChange={(v) => setAssumptions({ cycles: Math.round(v) })} />
@@ -204,7 +213,7 @@ export function Sidebar() {
         </details>
       </Step>
 
-      <Step n={2} title="Financial model" sub={<>Illustrative, dimensionless prices — {preset ? preset.label : "custom"}.</>}>
+      <Step n={2} title="Financial model" help="sidebar.financial" sub={<>Illustrative, dimensionless prices — {preset ? preset.label : "custom"}.</>}>
         <div className="flex flex-wrap gap-1">
           {PRICE_PRESETS.map((x) => (
             <button
@@ -241,7 +250,7 @@ export function Sidebar() {
         )}
       </Step>
 
-      <Step n={3} title="Shop-floor parameters" sub="The variables to compare and optimize.">
+      <Step n={3} title="Shop-floor parameters" help="sidebar.parameters" sub="The variables to compare and optimize.">
         <Field label="Total bays">
           <Slider value={p.slots} min={1} max={30} onChange={(v) => setParams({ slots: v, regularSlots: Math.min(p.regularSlots, Math.max(1, v - 1)) })} />
         </Field>
@@ -287,7 +296,7 @@ export function Sidebar() {
         )}
       </Step>
 
-      <Step n={4} title="Forecast model" sub={<>Calibrated {m.risk_horizon}-cycle failure probability from a frozen model.</>}>
+      <Step n={4} title="Forecast model" help="sidebar.model" sub={<>Calibrated {m.risk_horizon}-cycle failure probability from a frozen model.</>}>
         <div className="grid grid-cols-2 gap-1">
           {m.models.map((model) => (
             <button
