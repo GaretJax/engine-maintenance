@@ -71,7 +71,7 @@ The zone must be active on Cloudflare; Wrangler creates the `cmapss` custom doma
 
 ## Simple and Full views
 
-A switch at the top of the navigation picks the view; the choice is stored with the scenario in `localStorage`.
+A switch at the top of the navigation picks the view; Simple is the default, and the choice is stored with the scenario in `localStorage`.
 
 - **Full** shows every setting, chart and page.
 - **Simple** hides the advanced parts and uses plainer wording: no replay assumptions, price presets only (no price inputs), no spend cap or unused-parameter rows; on the Dashboard no hindsight baseline, per-draw comparison, "What changed" tornados, Maintenance activity or All KPIs table; no duration-draw choice in the Scenario studio; no Parameter landscape, Optimizer, CLI snapshot or Caveats pages; and on Forecast models no comparison overview, with each model reduced to its description, average error, risk score and predicted-vs-real chart. Links to hidden pages are hidden too.

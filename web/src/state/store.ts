@@ -142,7 +142,7 @@ export const useStore = create<State>()(
       tab: "pipeline",
       modelView: "overview",
       replication: 1,
-      simple: false,
+      simple: true,
       setSimple: (simple) => {
         set({ simple });
         const s = get();
@@ -234,7 +234,12 @@ export const useStore = create<State>()(
     }),
     {
       name: "engine-maintenance-explorer",
-      version: 1,
+      // v2: the Simple view became the default; earlier saved states (which stored Full) switch to Simple once.
+      version: 2,
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Record<string, unknown>;
+        return (version < 2 ? { ...p, simple: true } : p) as unknown as State;
+      },
       storage: createJSONStorage(() => safeStorage),
       partialize: (s) => ({
         saved: s.saved,
