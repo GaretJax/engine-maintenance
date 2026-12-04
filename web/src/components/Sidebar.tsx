@@ -154,7 +154,7 @@ export function Sidebar() {
   );
 
   return (
-    <aside className="flex h-full flex-col overflow-y-auto bg-white">
+    <aside className="thin-scroll flex h-full flex-col overflow-y-auto bg-white">
       <SaveBar />
       <Step
         n={1}

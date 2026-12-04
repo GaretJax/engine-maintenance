@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { defaultScenario } from "./analysis/scenario";
 import { Sidebar } from "./components/Sidebar";
 import { HelpDrawer } from "./help/HelpUI";
@@ -48,11 +48,84 @@ const SCIENCE: TabDef[] = [
 ];
 const ALL = [...HOME, ...BUSINESS, ...SCIENCE];
 
+const SIDE_KEY = "engine-maintenance-sidebar-width";
+const SIDE_DEFAULT = 320;
+const SIDE_MIN = 260;
+const SIDE_MAX = 560;
+const clampSide = (w: number) => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
+
+/** Width of the scenario panel, remembered in this browser (a convenience only). */
+function useSideWidth() {
+  const [width, setWidth] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem(SIDE_KEY));
+      return v ? clampSide(v) : SIDE_DEFAULT;
+    } catch {
+      return SIDE_DEFAULT;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDE_KEY, String(width));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [width]);
+  return [width, (w: number) => setWidth(clampSide(w))] as const;
+}
+
+/** Drag handle on the scenario panel's right edge (wide screens); arrows nudge it, double-click resets. */
+function ResizeHandle({ width, setWidth }: { width: number; setWidth: (w: number) => void }) {
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    start.current = { x: e.clientX, w: width };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  };
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (start.current) setWidth(start.current.w + e.clientX - start.current.x);
+  };
+  const onUp = () => {
+    start.current = null;
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+  };
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") setWidth(width - 16);
+    else if (e.key === "ArrowRight") setWidth(width + 16);
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the scenario panel"
+      aria-valuemin={SIDE_MIN}
+      aria-valuemax={SIDE_MAX}
+      aria-valuenow={width}
+      tabIndex={0}
+      title="Drag to resize · double-click to reset"
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      onDoubleClick={() => setWidth(SIDE_DEFAULT)}
+      onKeyDown={onKey}
+      className="group absolute inset-y-0 -right-1.5 z-10 hidden w-3 cursor-col-resize touch-none outline-none xl:block"
+    >
+      <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-colors group-hover:w-0.5 group-hover:bg-sky-400 group-focus-visible:w-0.5 group-focus-visible:bg-sky-500" />
+    </div>
+  );
+}
+
 function Shell() {
   const { bundle } = useData();
   const { ready, init, tab, setTab, simple, setSimple } = useStore();
   const [navOpen, setNavOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
+  const [sideWidth, setSideWidth] = useSideWidth();
   const helpOpen = useHelp((s) => s.topic !== null);
   const openHelp = useHelp((s) => s.open);
 
@@ -128,8 +201,8 @@ function Shell() {
           </div>
         </div>
         {navGroup("", HOME)}
-        {navGroup("Business", BUSINESS)}
         {navGroup("Data science", SCIENCE)}
+        {navGroup("Business", BUSINESS)}
         <button
           type="button"
           onClick={() => {
@@ -150,11 +223,13 @@ function Shell() {
 
       {current.sidebar && (
         <div
-          className={`fixed inset-y-0 left-0 z-30 w-80 shrink-0 border-r border-slate-200 shadow-lg transition-transform xl:static xl:translate-x-0 xl:shadow-none ${
+          className={`fixed inset-y-0 left-0 z-30 max-w-[100vw] shrink-0 border-r border-slate-200 shadow-lg transition-transform xl:relative xl:translate-x-0 xl:shadow-none ${
             sideOpen ? "translate-x-0" : "-translate-x-full"
           }`}
+          style={{ width: sideWidth }}
         >
           <Sidebar />
+          <ResizeHandle width={sideWidth} setWidth={setSideWidth} />
         </div>
       )}
       {sideOpen && current.sidebar && <div className="fixed inset-0 z-20 bg-black/20 xl:hidden" onClick={() => setSideOpen(false)} />}
