@@ -23,6 +23,19 @@ uv run --locked engine-maintenance --settings settings.toml export-web
 
 The default output is `web/public/data` beside `settings.toml`; `--output DIR` writes elsewhere.
 
+## Deployment
+
+Pushes to `main` that touch `web/` run `.github/workflows/web.yml`: typecheck, parity tests and build, then `wrangler deploy` of `dist/` as a static-assets-only Cloudflare Worker at <https://cmapss.stoppani.name> (`wrangler.jsonc`). Pull requests run the same checks without deploying, and the workflow can be started by hand from the Actions tab on `main`.
+
+The deploy job needs two repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | An API token with *Workers Scripts: Edit* on the account and *Workers Routes: Edit* and *DNS: Edit* on the `stoppani.name` zone |
+| `CLOUDFLARE_ACCOUNT_ID` | The account that owns the `stoppani.name` zone |
+
+The zone must be active on Cloudflare; Wrangler creates the `cmapss` custom domain record on the first deploy. `public/_headers` makes hashed `assets/` immutable and revalidates `data/`. To deploy from a workstation instead: `npx wrangler login`, then `npm run deploy`.
+
 ## What is exported
 
 | File | Contents |
