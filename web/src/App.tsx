@@ -7,6 +7,7 @@ import { Spinner } from "./components/ui";
 import { DataProvider, useData } from "./data/DataContext";
 import { type TabId, useStore } from "./state/store";
 import { CaveatsTab } from "./tabs/CaveatsTab";
+import { DashboardTab } from "./tabs/DashboardTab";
 import { DataTab } from "./tabs/DataTab";
 import { ForecastsTab } from "./tabs/ForecastsTab";
 import { LandscapeTab } from "./tabs/LandscapeTab";
@@ -25,8 +26,10 @@ interface TabDef {
   render: () => ReactNode;
 }
 
+/** The index: how forecasts become decisions and costs. Sits above both sections. */
+const HOME: TabDef[] = [{ id: "pipeline", label: "Pipeline overview", icon: "◎", sidebar: true, render: () => <PipelineTab /> }];
 const BUSINESS: TabDef[] = [
-  { id: "pipeline", label: "Pipeline overview", icon: "◎", sidebar: true, render: () => <PipelineTab /> },
+  { id: "dashboard", label: "Dashboard", icon: "▣", sidebar: true, render: () => <DashboardTab /> },
   { id: "studio", label: "Scenario studio", icon: "▦", sidebar: true, render: () => <StudioTab /> },
   { id: "landscape", label: "Parameter landscape", icon: "▤", sidebar: true, render: () => <LandscapeTab /> },
   { id: "optimizer", label: "Optimizer", icon: "◆", sidebar: true, render: () => <OptimizerTab /> },
@@ -36,10 +39,10 @@ const SCIENCE: TabDef[] = [
   { id: "data", label: "Data", icon: "⋯", sidebar: false, render: () => <DataTab /> },
   { id: "models", label: "Forecast models", icon: "∿", sidebar: false, render: () => <ModelsTab /> },
   { id: "forecasts", label: "Forecast explorer", icon: "⌁", sidebar: false, render: () => <ForecastsTab /> },
-  { id: "snapshot", label: "CLI snapshot", icon: "▣", sidebar: false, render: () => <SnapshotTab /> },
+  { id: "snapshot", label: "CLI snapshot", icon: "⊞", sidebar: false, render: () => <SnapshotTab /> },
   { id: "caveats", label: "Caveats & method", icon: "!", sidebar: false, render: () => <CaveatsTab /> },
 ];
-const ALL = [...BUSINESS, ...SCIENCE];
+const ALL = [...HOME, ...BUSINESS, ...SCIENCE];
 
 function Shell() {
   const { bundle } = useData();
@@ -60,7 +63,7 @@ function Shell() {
 
   const navGroup = (title: string, items: TabDef[]) => (
     <div className="mb-4">
-      <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{title}</div>
+      {title && <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{title}</div>}
       {items.map((t) => (
         <button
           key={t.id}
@@ -91,6 +94,7 @@ function Shell() {
           <div className="text-sm font-semibold text-white">Engine Maintenance</div>
           <div className="text-[11px] text-slate-400">Forecast → decision → cost</div>
         </div>
+        {navGroup("", HOME)}
         {navGroup("Business", BUSINESS)}
         {navGroup("Data science", SCIENCE)}
         <button

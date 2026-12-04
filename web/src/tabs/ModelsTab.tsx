@@ -1,21 +1,23 @@
-/** Forecast models: validation scorecard, subset heatmap, window selection, tuning grids, importances, calibration. */
+/** Forecast models: a comparison overview (scorecard, calibration, shared inputs) and one section per model. */
 import { useMemo, useState } from "react";
 import { EChart, type EChartsOption } from "../components/EChart";
-import { Badge, Card, Caveat, DataTable, PageHeader, Segmented } from "../components/ui";
-import { useData, useJson, useTable } from "../data/DataContext";
+import { Card, Caveat, DataTable, PageHeader, Segmented } from "../components/ui";
+import { useJson, useTable } from "../data/DataContext";
+import { useStore } from "../state/store";
 import { HelpButton } from "../help/HelpUI";
-import { DIVERGING, MODEL_COLORS, SEQUENTIAL, TEXT, fmt } from "../theme";
+import { DIVERGING, SEQUENTIAL, TEXT, fmt } from "../theme";
 import { CalibrationSection } from "./ds/Calibration";
-import { BoostedGrid, NeuralCandidates, NeuralLoss, TunedForestGrid } from "./ds/HyperGrids";
+import { ModelDetail, ModelLineup } from "./ds/ModelDetail";
+import { type ModelInfoJson, type ModelsJson, fmtParams } from "./ds/ModelParts";
 import {
   Loading,
   RISK_KEYS,
   RUL_KEYS,
+  type RulKey,
   SUBSETS,
   SUBSET_ALL_COLOR,
   Section,
   dot,
-  featureLabel,
   modelColor,
   modelShort,
   subsetColor,
@@ -46,67 +48,82 @@ interface WindowRow {
   rmse: number;
   bias: number;
 }
-interface ModelInfoJson {
-  features: string[];
-  importance?: number[];
-  importance_kind?: "impurity" | "standardized_coefficient";
-  params: Record<string, unknown>;
-}
-type ModelsJson = Record<string, Record<string, ModelInfoJson>>;
 
 export function ModelsTab() {
-  const { bundle } = useData();
-  const s = bundle.manifest.scenario;
+  const params = useStore((st) => st.scenario.params);
+  const view = useStore((st) => st.modelView);
+  const setView = useStore((st) => st.setModelView);
   return (
     <div className="space-y-5">
       <PageHeader
         title="Forecast models"
         help="models.page"
         lead="Six frozen forecasters predict remaining useful life (point RUL, in cycles). Each is then calibrated into a probability of failure within 30 cycles. Point accuracy and probability quality are different questions — they are labelled separately throughout."
-      >
-        <div className="flex flex-wrap gap-1.5">
-          {RUL_KEYS.map((k) => (
-            <Badge key={k} color={modelColor(k)}>
-              {modelShort(k)}
-              <HelpButton topic={`models.model.${k}`} />
-            </Badge>
-          ))}
-        </div>
-      </PageHeader>
+      />
+      <ModelNav view={view} setView={setView} />
+      {view === "overview" ? <Overview regular={params.regularRisk} urgent={params.urgentRisk} /> : <ModelDetail key={view} k={view} />}
+    </div>
+  );
+}
+
+/** Overview first, then one entry per model; sticky so switching never needs a scroll back up. */
+function ModelNav({ view, setView }: { view: "overview" | RulKey; setView: (v: "overview" | RulKey) => void }) {
+  const item = (v: "overview" | RulKey, label: string, color?: string) => (
+    <button
+      key={v}
+      type="button"
+      role="tab"
+      aria-selected={view === v}
+      onClick={() => {
+        setView(v);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition ${
+        view === v ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400"
+      }`}
+    >
+      {color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}
+      {label}
+    </button>
+  );
+  return (
+    <nav role="tablist" aria-label="Forecast model sections" className="sticky top-0 z-20 -mx-1 flex gap-1.5 overflow-x-auto bg-slate-50/95 px-1 py-2 backdrop-blur">
+      {item("overview", "Comparison")}
+      <span aria-hidden className="mx-1 self-center text-slate-300">|</span>
+      {RUL_KEYS.map((k) => item(k, modelShort(k), modelColor(k)))}
+    </nav>
+  );
+}
+
+function Overview({ regular, urgent }: { regular: number; urgent: number }) {
+  return (
+    <div className="space-y-5">
       <Caveat tone="info" title="Two different outputs.">
         <code>*_rul</code> = point forecast of remaining cycles (scored by MAE, RMSE, signed bias = predicted − actual).{" "}
         <code>*_risk</code> = calibrated probability that actual RUL ≤ 30 cycles (scored by Brier). Dispatch uses only the probabilities.
       </Caveat>
+
+      <Section title="The six models" help="models.page" lead="Pooled validation MAE and Brier with their rank among the six (1 = best). Open a model for how it was fit, where it does well, and its calibration.">
+        <ModelLineup />
+      </Section>
 
       <Section title="Validation scorecard" help="models.validation" lead="132 eligible validation inspections (FD001 17, FD002 49, FD003 19, FD004 47; 19 events). Metrics were not used to retune any model.">
         <Scorecard />
         <SubsetHeatmap />
       </Section>
 
-      <Section title="Sensor-window selection" help="models.window" lead="The reference forest compared trailing windows of 1–40 cycles with the same grouped CV folds and held-out inspections (fit engines only). Ties favor shorter windows.">
+      <Section title="Calibration: point RUL → probability" help="models.calibration" lead="A decreasing logistic curve turns each model's point forecast into a 30-cycle failure probability. The event horizon (30 cycles) is unrelated to the 100-cycle replay length. Dashed lines are your working scenario's thresholds.">
+        <CalibrationSection regular={regular} urgent={urgent} />
+      </Section>
+
+      <Section title="Shared inputs" help="models.features" lead="All sensor models share the same 46 causal features at window 2: age, 3 raw settings, 21 current normalized sensors and 21 two-cycle trailing means. The window was chosen once, with the reference forest.">
         <WindowSelection />
+        <ParamsOverview />
       </Section>
 
-      <Section
-        title="Hyperparameter grids"
-        help="models.tuning"
-        lead="Each family was tuned within subset by MAE pooled over individual held-out inspections (not the average of fold means), then refit on all fit engines of that subset. No validation-selected hybrid is formed."
-      >
-        <TunedForestGrid />
-        <BoostedGrid />
-        <div className="grid gap-4 [&>*]:min-w-0 2xl:grid-cols-1">
-          <NeuralCandidates />
-          <NeuralLoss />
-        </div>
-      </Section>
-
-      <Section title="What the models use" help="models.features" lead="All sensor models share the same 46 causal features at window 2: age, 3 raw settings, 21 current normalized sensors and 21 two-cycle trailing means.">
-        <Importances />
-      </Section>
-
-      <Section title="Calibration: point RUL → probability" help="models.calibration" lead="A decreasing logistic curve turns each model's point forecast into a 30-cycle failure probability. The event horizon (30 cycles) is unrelated to the 100-cycle replay length.">
-        <CalibrationSection regular={s.regular_risk} urgent={s.urgent_risk} />
-      </Section>
+      <Caveat tone="info" title="Tuning grids, importances and per-model diagnostics">
+        now live in each model's section. Each family was tuned within subset by MAE pooled over individual held-out inspections (not the average of fold means), then refit on all fit engines of that subset. No validation-selected hybrid is formed.
+      </Caveat>
     </div>
   );
 }
@@ -426,128 +443,40 @@ function WindowSelection() {
   );
 }
 
-function Importances() {
+function ParamsOverview() {
   const models = useJson<ModelsJson>("models.json");
-  const [model, setModel] = useState<string>("reference_forest_rul");
-  const charts = useMemo(() => {
-    if (!models) return null;
-    const m = models[model];
-    return SUBSETS.map((s) => {
-      const info = m[s];
-      const imp = info.importance ?? [];
-      const signed = info.importance_kind === "standardized_coefficient";
-      const items = info.features
-        .map((f, i) => ({ f, v: imp[i] ?? 0 }))
-        .sort((a, b) => Math.abs(b.v) - Math.abs(a.v))
-        .slice(0, 12);
-      return {
-        s,
-        option: {
-          title: { text: s, left: 0, top: 0, textStyle: { fontSize: 12, color: subsetColor(s) } },
-          grid: { left: 128, right: 40, top: 24, bottom: 20 },
-          tooltip: {
-            trigger: "axis",
-            axisPointer: { type: "shadow" },
-            formatter: (ps: any) => {
-              const it = items[ps[0].dataIndex];
-              return `<b>${s} · ${featureLabel(it.f)}</b> (<code>${it.f}</code>)<br/>${signed ? "standardized coefficient" : "impurity importance"}: <b>${signed ? fmt.signed(it.v, 2) : it.v.toFixed(3)}</b>`;
-            },
-          },
-          xAxis: { type: "value", axisLabel: { fontSize: 9 } },
-          yAxis: { type: "category", inverse: true, data: items.map((i) => featureLabel(i.f)), axisLabel: { fontSize: 10 } },
-          series: [
-            {
-              type: "bar",
-              barWidth: 9,
-              data: items.map((i) => ({
-                value: i.v,
-                itemStyle: { color: signed ? (i.v < 0 ? DIVERGING[0] : DIVERGING[6]) : MODEL_COLORS[model.replace(/_rul$/, "_risk")], borderRadius: 2 },
-              })),
-            },
-          ],
-        } as EChartsOption,
-      };
-    });
-  }, [models, model]);
-
-  const paramRows = useMemo(() => {
-    if (!models) return null;
-    return RUL_KEYS.filter((k) => models[k]).map((k) => ({ k, per: models[k] }));
-  }, [models]);
-  const fmtParams = (p: Record<string, unknown>) =>
-    Object.entries(p)
-      .filter(([k]) => k !== "max_iter" && k !== "n_iter")
-      .map(([k, v]) => `${k}=${Array.isArray(v) ? `(${v.join(", ")})` : v === null ? "None" : v}`)
-      .join(" · ");
-
+  const paramRows = useMemo(() => (models ? RUL_KEYS.filter((k) => models[k]).map((k) => ({ k, per: models[k] })) : null), [models]);
   return (
-    <>
-      <Card
-        title="Feature importances (top 12 per subset)"
-        help="models.importances"
-        subtitle={
-          model === "ridge_rul"
-            ? "Ridge: standardized coefficients (signed; red raises predicted RUL, blue lowers it). Correlated features share and trade weight, so read magnitudes loosely."
-            : "Forest: mean impurity decrease (non-negative, sums to 1). Impurity importance favors high-cardinality features and splits credit among correlated sensors."
-        }
-        actions={
-          <Segmented
-            size="sm"
-            value={model}
-            onChange={setModel}
-            options={[
-              { value: "reference_forest_rul", label: "Reference forest" },
-              { value: "tuned_forest_rul", label: "Tuned forest" },
-              { value: "ridge_rul", label: "Ridge" },
-            ]}
-          />
-        }
-      >
-        {charts ? (
-          <div className="grid gap-2 [&>*]:min-w-0 sm:grid-cols-2 2xl:grid-cols-4">
-            {charts.map((c) => (
-              <EChart key={c.s} option={c.option} height={280} />
-            ))}
-          </div>
-        ) : (
-          <Loading height={280} />
-        )}
-        <p className="mt-1 text-[11px] text-slate-500">
-          “current” = normalized reading at the inspection cycle; “2-cycle mean” = trailing mean including the current reading. Boosted trees and
-          the neural net export no importances in this snapshot, so none are shown for them (no proxy is invented).
-        </p>
-      </Card>
-      <Card title="Frozen hyperparameters per subset" help="models.params" subtitle="As stored with each fitted model. Age-only has no parameters (surviving-engine lookup).">
-        {paramRows ? (
-          <DataTable
-            rows={paramRows}
-            maxHeight={360}
-            columns={[
-              {
-                key: "m",
-                label: "Model",
-                align: "left",
-                value: (r) => modelShort(r.k),
-                format: (v, r) => (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full" style={{ background: modelColor(r.k) }} />
-                    {v}
-                  </span>
-                ),
-              },
-              ...SUBSETS.map((s) => ({
-                key: s,
-                label: s,
-                align: "left" as const,
-                value: (r: { k: string; per: Record<string, ModelInfoJson> }) => (r.per[s] ? fmtParams(r.per[s].params) : null),
-                format: (v: number | string | null) => <span className="whitespace-normal text-[11px] text-slate-700">{v ?? "—"}</span>,
-              })),
-            ]}
-          />
-        ) : (
-          <Loading />
-        )}
-      </Card>
-    </>
+    <Card title="Frozen hyperparameters per subset" help="models.params" subtitle="As stored with each fitted model. Age-only has no parameters (surviving-engine lookup).">
+      {paramRows ? (
+        <DataTable
+          rows={paramRows}
+          maxHeight={360}
+          columns={[
+            {
+              key: "m",
+              label: "Model",
+              align: "left",
+              value: (r) => modelShort(r.k),
+              format: (v, r) => (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ background: modelColor(r.k) }} />
+                  {v}
+                </span>
+              ),
+            },
+            ...SUBSETS.map((s) => ({
+              key: s,
+              label: s,
+              align: "left" as const,
+              value: (r: { k: string; per: Record<string, ModelInfoJson> }) => (r.per[s] ? fmtParams(r.per[s].params) : null),
+              format: (v: number | string | null) => <span className="whitespace-normal text-[11px] text-slate-700">{v ?? "—"}</span>,
+            })),
+          ]}
+        />
+      ) : (
+        <Loading />
+      )}
+    </Card>
   );
 }

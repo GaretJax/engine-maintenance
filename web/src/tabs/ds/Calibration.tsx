@@ -129,7 +129,7 @@ export function CalibrationSection({ regular, urgent }: { regular: number; urgen
           className="xl:col-span-2"
           title="Same risk ≠ same RUL cutoff"
           help="models.risk-cutoffs"
-          subtitle="Predicted RUL at which each calibrated curve crosses the snapshot thresholds. A shared risk threshold implies a model-specific RUL cutoff."
+          subtitle="Predicted RUL at which each calibrated curve crosses your working scenario's thresholds. A shared risk threshold implies a model-specific RUL cutoff."
         >
           {cutoffs ? (
             <DataTable

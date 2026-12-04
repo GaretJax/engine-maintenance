@@ -65,7 +65,7 @@ The zone must be active on Cloudflare; Wrangler creates the `cmapss` custom doma
 | `src/state/store.ts` | Working scenario, baseline choice, and named scenarios persisted in `localStorage` |
 | `src/analysis/` | Scenario ↔ simulator mapping, baselines, grid enumeration |
 | `src/workers/` | Web Worker pool with chunked jobs, progress and cancellation; falls back to the main thread if workers are unavailable |
-| `src/tabs/` | Business tabs (pipeline, studio, landscape, optimizer, my scenarios) and data-science tabs (data, models, forecasts, CLI snapshot, caveats) |
+| `src/tabs/` | The pipeline overview (home: a four-phase flow from data preparation and modeling to decision and analysis), business tabs (dashboard, studio, landscape, optimizer, my scenarios) and data-science tabs (data, forecast models with a comparison and one section per model, forecast explorer, CLI snapshot, caveats) |
 | `src/charts/` | Shop-floor graphics: bay Gantt, bay board, fleet heatmap, state area, outcome Sankey |
 | `src/help/` | Contextual help: topic registry (`topics/`), the right-side drawer and the `?` buttons, and `references.ts`, the further-reading catalogue |
 

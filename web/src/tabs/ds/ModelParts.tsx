@@ -2,7 +2,6 @@
 import { useMemo, useState } from "react";
 import { EChart, type EChartsOption } from "../../components/EChart";
 import { Card, DataTable, Segmented } from "../../components/ui";
-import { HELP } from "../../help";
 import { useJson, useTable } from "../../data/DataContext";
 import { DIVERGING, MODEL_COLORS, TEXT, fmt } from "../../theme";
 import { Loading, SUBSETS, dot, featureLabel, modelShort, subsetColor } from "./common";
@@ -14,8 +13,6 @@ export interface ModelInfoJson {
   params: Record<string, unknown>;
 }
 export type ModelsJson = Record<string, Record<string, ModelInfoJson>>;
-
-const helpIf = (id: string) => (HELP[id] ? id : undefined);
 
 export function Importances({ model }: { model: string }) {
   const models = useJson<ModelsJson>("models.json");
@@ -68,7 +65,7 @@ export function Importances({ model }: { model: string }) {
           ? "Signed: red raises the forecast RUL, blue lowers it, per standard deviation of the feature. Correlated features share and trade weight, so read magnitudes loosely."
           : "Mean impurity decrease (non-negative, sums to 1 per subset). Impurity importance favours features with many distinct values and splits credit among correlated sensors."
       }
-      help={helpIf("models.importances")}
+      help="models.importances"
     >
       {charts ? (
         <div className="grid gap-2 [&>*]:min-w-0 sm:grid-cols-2 2xl:grid-cols-4">
@@ -103,7 +100,7 @@ export function HyperparamTable({ model }: { model: string }) {
   }, [models, model]);
   const show = (v: unknown) => (v === undefined ? "—" : Array.isArray(v) ? `(${v.join(", ")})` : v === null ? "None" : String(v));
   return (
-    <Card title={`Frozen settings: ${modelShort(model)}`} subtitle="As stored with each fitted model, one per subset." help={helpIf("models.hyperparams")}>
+    <Card title={`Frozen settings: ${modelShort(model)}`} subtitle="As stored with each fitted model, one per subset." help="models.params">
       {rows ? (
         <DataTable
           rows={rows.data}
@@ -179,7 +176,7 @@ export function AgeCurve() {
     <Card
       title="Lifetime table by subset"
       subtitle="Built from fit-engine lifetimes only. The forecast at a given age is the mean remaining life of the fit engines that survived to it; it becomes noisy as survivors thin out."
-      help={helpIf("models.age-curve")}
+      help="data.age-curve"
       actions={
         <Segmented
           size="sm"

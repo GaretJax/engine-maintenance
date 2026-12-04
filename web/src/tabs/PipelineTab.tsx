@@ -10,13 +10,12 @@ import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Button, Card, Caveat, PageHeader, Spinner } from "../components/ui";
 import { useData, useJson, useTable } from "../data/DataContext";
-import { HelpButton } from "../help/HelpUI";
+import { FeatureDots, MiniArea, MiniBars, MiniCurve, PipelineFlow, Segments, type FlowStage, type StageId } from "./pipeline/Flow";
 import { runCase, runDetailed } from "../sim/run";
 import { regularBays } from "../sim/types";
 import { type TabId, useStore } from "../state/store";
 import { JOB_COLORS, MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, SUBSET_COLORS, fmt } from "../theme";
 
-type StageId = "raw" | "split" | "features" | "model" | "calibration" | "replay" | "decisions" | "cost";
 
 interface SubsetRow {
   subset: string;
@@ -50,19 +49,6 @@ interface Calibration {
 }
 type ModelsJson = Record<string, Record<string, { features: string[]; importance_kind?: string; importance?: number[]; params: Record<string, unknown> }>>;
 
-const OFFLINE = { label: "offline", bg: "#f1f5f9", fg: "#475569" };
-const LIVE = { label: "live", bg: "#dcfce7", fg: "#166534" };
-const PHASE: Record<StageId, typeof OFFLINE> = {
-  raw: OFFLINE,
-  split: OFFLINE,
-  features: OFFLINE,
-  model: OFFLINE,
-  calibration: OFFLINE,
-  replay: LIVE,
-  decisions: LIVE,
-  cost: LIVE,
-};
-
 const PARTITION_LABEL: Record<string, string> = { fit: "Model fitting", calibration: "Calibration", validation: "Validation replay" };
 const PARTITION_COLOR: Record<string, string> = { fit: SERIES[0], calibration: SERIES[3], validation: SERIES[2] };
 
@@ -92,7 +78,101 @@ export function PipelineTab() {
   const brier = riskMetrics?.find((r) => r.subset === "All" && r.model === scenario.model)?.brier;
   const s = result?.summary;
 
-  const stages: { id: StageId; title: string; value: ReactNode; caption: ReactNode; tone: string }[] = [
+  const mColor = MODEL_COLORS[scenario.model];
+  const trainEngines = inventory ? inventory.reduce((a, r) => a + r.train_engines, 0) : null;
+  const curve = calibration?.curves[modelMeta.rul];
+  const downSeries = useMemo(() => {
+    const tr = detail?.trace;
+    if (!tr) return [];
+    const n = m.engine_count;
+    const out: number[] = [];
+    for (let t = 0; t * n < tr.states.length && t <= scenario.assumptions.cycles; t++) {
+      let c = 0;
+      for (let i = 0; i < n; i++) {
+        const st = tr.states[t * n + i];
+        if (st === 1 || st === 2 || st === 3) c++;
+      }
+      out.push(c);
+    }
+    return out;
+  }, [detail, m.engine_count, scenario.assumptions.cycles]);
+  const glyph: Partial<Record<StageId, ReactNode>> = {
+    raw: inventory && (
+      <Segments parts={inventory.map((r) => ({ label: r.subset, value: r.train_engines, color: SUBSET_COLORS[r.subset] ?? NEUTRAL }))} />
+    ),
+    split: splits && (
+      <Segments
+        parts={(["fit", "calibration", "validation"] as const).map((k) => ({ label: { fit: "fit", calibration: "calibrate", validation: "replay" }[k], value: partCounts[k] ?? 0, color: PARTITION_COLOR[k] }))}
+      />
+    ),
+    features:
+      scenario.model === "age_risk" ? (
+        <FeatureDots groups={[{ label: "age", n: 1, color: "#334155" }]} />
+      ) : (
+        <FeatureDots
+          groups={[
+            { label: "age", n: 1, color: "#334155" },
+            { label: "settings", n: 3, color: "#94a3b8" },
+            { label: "sensors", n: 21, color: mColor },
+            { label: "2-cycle means", n: 21, color: `${mColor}88` },
+          ]}
+        />
+      ),
+    model: riskMetrics && (
+      <span className="block">
+        <MiniBars
+          items={m.models.map((x) => ({ label: x.label, value: riskMetrics.find((r) => r.subset === "All" && r.model === x.risk)?.brier ?? 0, color: MODEL_COLORS[x.risk], active: x.risk === scenario.model }))}
+        />
+        <span className="mt-0.5 block text-[10px] text-slate-500">Brier of the six forecasters · lower is better</span>
+      </span>
+    ),
+    calibration: curve && (
+      <span className="block">
+        <MiniCurve
+          f={(x) => 1 / (1 + Math.exp(-(curve.intercept + (curve.slope * (x - curve.center)) / curve.scale)))}
+          xMax={200}
+          refs={[scenario.params.regularRisk, scenario.params.urgentRisk]}
+          color={mColor}
+        />
+        <span className="mt-0.5 block text-[10px] text-slate-500">RUL 0 → 200 cycles · dashed: your thresholds</span>
+      </span>
+    ),
+    replay: downSeries.length > 0 && (
+      <span className="block">
+        <MiniArea values={downSeries} max={Math.max(...downSeries)} color="#0f766e" />
+        <span className="mt-0.5 block text-[10px] text-slate-500">aircraft down per cycle (peak {Math.max(...downSeries)}), draw 1</span>
+      </span>
+    ),
+    decisions: s && (
+      <Segments
+        parts={[
+          { label: "preventive", value: s.preventive_jobs, color: JOB_COLORS.preventive, text: fmt.num(s.preventive_jobs, 1) },
+          { label: "after failure", value: s.corrective_jobs, color: JOB_COLORS.failed, text: fmt.num(s.corrective_jobs, 1) },
+        ]}
+      />
+    ),
+    cost: s && (
+      <Segments
+        parts={[
+          { label: "maintenance", value: s.maintenance_cost, color: SERIES[0] },
+          { label: "downtime", value: s.downtime_cost, color: STATUS.serious },
+          { label: "failures", value: s.failure_cost, color: STATUS.critical },
+          { label: "idle", value: s.idle_bay_cost, color: NEUTRAL },
+        ].map((p) => ({ ...p, text: s.total_cost > 0 ? fmt.pct((100 * p.value) / s.total_cost, 0) : "" }))}
+      />
+    ),
+  };
+  const edges: Partial<Record<StageId, string>> = {
+    raw: trainEngines ? `${trainEngines} engine histories` : "engine histories",
+    split: "fit engines' cycles",
+    features: `${featureCount ?? "…"} feature${featureCount === 1 ? "" : "s"} per cycle`,
+    model: "RUL forecast (cycles)",
+    calibration: `P(fail within ${m.risk_horizon} cycles) for every engine and cycle`,
+    replay: "risk ranking at each review",
+    decisions: "jobs, failures and waiting time per cycle",
+  };
+
+  const stages: (Omit<FlowStage, "glyph"> & { tone: string })[] = [
     {
       id: "raw",
       title: "Raw data",
@@ -103,8 +183,8 @@ export function PipelineTab() {
     {
       id: "split",
       title: "Engine split",
-      value: splits ? `${partCounts.fit ?? 0} · ${partCounts.calibration ?? 0} · ${partCounts.validation ?? 0}` : "…",
-      caption: "fit · calibrate · replay (by engine, no leakage)",
+      value: splits ? `${partCounts.fit ?? 0} / ${partCounts.calibration ?? 0} / ${partCounts.validation ?? 0}` : "…",
+      caption: "engines to fit / calibrate / replay; split by engine, no leakage",
       tone: "#475569",
     },
     {
@@ -162,39 +242,12 @@ export function PipelineTab() {
           <>
             How the working scenario is produced: frozen forecasters score the validation engines, a calibrated {m.risk_horizon}-cycle failure
             probability drives the dispatch rules of <b>{POLICY_LABELS[scenario.policy]}</b>, and the replay prices every cycle. Numbers update with the
-            scenario panel; click a stage for details.
+            scenario panel; click a stage for its details below.
           </>
         }
       />
 
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-8">
-        {stages.map((st, i) => (
-          <li key={st.id} className="min-w-0">
-            <button
-              type="button"
-              onClick={() => setStage(st.id)}
-              className={`relative flex h-full w-full flex-col rounded-xl border bg-white px-3 pb-2.5 pt-3 text-left shadow-sm transition ${
-                stage === st.id ? "border-slate-900 ring-2 ring-slate-900/10" : "border-slate-200 hover:border-slate-400"
-              }`}
-            >
-              <span className="absolute inset-x-0 top-0 h-1 rounded-t-xl" style={{ background: st.tone }} />
-              <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[9px] text-slate-600">{i + 1}</span>
-                <span className="truncate">{st.title}</span>
-                <HelpButton topic={`pipeline.${st.id}`} />
-                <span className="ml-auto shrink-0 rounded px-1 text-[9px] font-medium normal-case tracking-normal" style={{ background: PHASE[st.id].bg, color: PHASE[st.id].fg }}>
-                  {PHASE[st.id].label}
-                </span>
-              </span>
-              <span className="mt-1 text-base font-semibold leading-tight tabular-nums text-slate-900">{st.value}</span>
-              <span className="mt-0.5 text-[11px] leading-snug text-slate-500">{st.caption}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <p className="text-[11px] text-slate-500">
-        <b>Offline</b> stages were run once by the CLI and frozen into the export. <b>Live</b> stages are re-simulated in your browser for every change.
-      </p>
+      <PipelineFlow stages={stages.map((st) => ({ ...st, glyph: glyph[st.id] }))} edges={edges} selected={stage} onSelect={setStage} go={(t) => setTab(t)} />
 
       {errors.length > 0 && (
         <Caveat tone="danger" title="The scenario is invalid.">

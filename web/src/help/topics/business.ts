@@ -7,9 +7,12 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     title: "Pipeline overview",
     area: "Pipeline overview",
     summary:
-      "The path from raw sensor data to shop-floor cost for the working scenario. Five **offline** stages were run once by the Python CLI and frozen into the export; three **live** stages are re-simulated in your browser on every change.",
+      "The path from raw sensor data to shop-floor cost for the working scenario, in four phases: **data preparation** and **modeling** were run once by the Python CLI and frozen into the export; **decision** and **analysis** are re-simulated in your browser on every change.",
     source: ["Offline: the CLI snapshot exported by `engine-maintenance export-web`. Live: the in-browser replay."],
-    read: ["Click a stage card to open its detail panel. The numbers on the live cards follow the scenario panel."],
+    read: [
+      "Arrows name what flows from one stage to the next; the label between phases is what crosses the boundary (features into the models, probabilities into the replay, events into the cost).",
+      "Click a stage to open its detail panel below. Each stage shows a small live graphic; the links in each phase open the tab that explores it.",
+    ],
     caveats: ["The data are simulated C-MAPSS engines and the prices are illustrative; read costs as relative, not as real money."],
     related: ["concept.replay", "concept.risk", "concept.lens"],
   },
@@ -124,8 +127,82 @@ export const BUSINESS_TOPICS: HelpRegistry = {
       "The waterfall adds the mean maintenance, downtime, failure and idle-bay costs (over all draws) to the total.",
     ],
     caveats: ["Prices are illustrative and dimensionless."],
-    related: ["studio.costs", "sidebar.financial"],
+    related: ["dashboard.costs", "sidebar.financial"],
     tab: "optimizer",
+  },
+
+  // ── Dashboard ─────────────────────────────────────────────────────────────
+  "dashboard.page": {
+    title: "Dashboard",
+    area: "Dashboard",
+    summary:
+      "The working scenario's business results on one page: cost, failures, downtime, availability, bay utilization and maintenance activity, each against the baseline you pick.",
+    source: ["Simulated live in your browser on the frozen validation fleet: every number is a mean over the paired service-duration draws."],
+    read: [
+      "Headline tiles first, then where downtime comes from, how the bays were used, what drives cost and what the shop did. The table at the bottom lists every KPI with its range across draws.",
+      "Deltas (▲▼) are scenario minus baseline on identical draws: green is better, red is worse, grey has no better direction.",
+    ],
+    caveats: [
+      "Exploratory: the replay fleet was also used to choose forecasters and settings, so results are optimistic (winner's curse).",
+      "Baselines from another shop-floor model or price set are disabled: those are different views of reality, not alternatives.",
+    ],
+    related: ["studio.baseline", "concept.lens", "concept.paired-draws", "concept.overfitting"],
+    tab: "studio",
+  },
+  "dashboard.kpi.jobs": {
+    title: "Maintenance jobs",
+    area: "Dashboard",
+    summary: "Mean number of jobs started during the replay: preventive (before failure, including grounded engines) plus corrective (after a failure).",
+    read: [
+      "Neither more nor fewer is good by itself. More preventive jobs buy fewer failures with service cost and planned downtime; corrective jobs are what is left.",
+    ],
+    related: ["dashboard.kpi.preventive", "dashboard.kpi.corrective", "dashboard.activity"],
+  },
+  "dashboard.downtime": {
+    reading: ["littles-law"],
+    title: "Where the downtime comes from",
+    area: "Dashboard",
+    summary: "Down aircraft-cycles split by reason: waiting for a bay after a failure, grounded at high risk and waiting for a bay, or in a bay being serviced.",
+    method: ["Down aircraft-cycles = failed waiting + grounded waiting + in-bay cycles, summed over all aircraft and cycles, mean over draws."],
+    read: [
+      "Waiting cycles are the avoidable part: they shrink with more bays or earlier preventive work. In-bay cycles are the price of doing maintenance at all.",
+      "A large *grounded* share means the grounding threshold sends engines to a queue faster than bays free up.",
+    ],
+    related: ["dashboard.kpi.downtime", "dashboard.capacity", "sidebar.parameters"],
+  },
+  "dashboard.capacity": {
+    reading: ["littles-law"],
+    title: "Bay capacity",
+    area: "Dashboard",
+    summary: "How the available bay-cycles (bays × replay cycles) were used: busy with an aircraft, idle regular bays, idle reserved bays.",
+    method: ["Bay utilization = busy bay-cycles / (bays × cycles). Shares are of each run's own capacity, so scenarios with different bay counts compare fairly."],
+    read: [
+      "Idle reserved capacity is deliberate: those bays wait for failures. Idle regular capacity next to long waiting queues points to a dispatch rule that is too cautious, or to batch timing.",
+    ],
+    caveats: ["Idle bay-cycles are priced at the idle price; with a zero idle price spare capacity looks free."],
+    related: ["dashboard.kpi.utilization", "dashboard.downtime", "sidebar.shopfloor"],
+  },
+  "dashboard.activity": {
+    title: "Maintenance activity",
+    area: "Dashboard",
+    summary: "What the shop did and what was left at the end: preventive jobs (and how many of them were groundings), corrective jobs, jobs completed, and aircraft still in a bay or waiting when the replay stops.",
+    read: [
+      "Jobs started = completed + still in a bay at the end. Failures not yet in a bay appear as *failed, waiting at end*.",
+      "Each aircraft gets at most one job in the replay: after maintenance it returns to service protected for the rest of the run.",
+    ],
+    caveats: ["Work in progress at the horizon is not priced beyond the last cycle."],
+    related: ["dashboard.kpi.preventive", "dashboard.kpi.corrective", "dashboard.kpi.waiting", "concept.replay"],
+  },
+  "dashboard.table": {
+    title: "All KPIs",
+    area: "Dashboard",
+    summary: "Every replay metric for the working scenario, its range across duration draws, the baseline and the paired difference.",
+    read: [
+      "A narrow range means the result barely depends on how long jobs take; a wide one means a few draws drive the mean.",
+      "Colours on Δ follow each KPI's better direction; utilization, job counts and reserved idle time have none.",
+    ],
+    caveats: ["Ranges reflect job-duration draws on one fleet, not new fleets or new failures."],
+    related: ["concept.paired-draws", "dashboard.paired"],
   },
 
   // ── Scenario studio ───────────────────────────────────────────────────────
@@ -133,7 +210,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     title: "Scenario studio",
     area: "Scenario studio",
     summary:
-      "One configuration, fully simulated: KPIs against a chosen baseline, cost drivers, and the shop floor bay by bay. Every change in the scenario panel re-runs the replay in about a millisecond per draw.",
+      "One configuration on the shop floor: which aircraft is in which bay and when, fleet status over time and where every aircraft ended up. The KPIs for the same scenario are on the Dashboard.",
     source: ["Simulated live in your browser on the frozen validation fleet, with paired duration draws."],
     related: ["concept.replay", "studio.baseline", "concept.paired-draws"],
   },
@@ -152,17 +229,17 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     caveats: ["Disabled entries explain why: a different view of reality, or a bound that does not apply."],
     related: ["concept.lens", "concept.references", "concept.hindsight", "concept.paired-draws"],
   },
-  "studio.kpi.cost": {
-    title: "Total cost (mean)",
-    area: "Scenario studio",
+  "dashboard.kpi.cost": {
+    title: "Total cost",
+    area: "Dashboard",
     summary: "Mean total cost per replay over the paired duration draws, under your price set.",
     method: ["Service × occupied bay-cycles + setup × starts + downtime × down aircraft-cycles + failure × failures + idle × idle bay-cycles."],
     read: ["Lower is better. With the hindsight baseline, the delta is the gap to the bound and is always ≥ 0."],
-    related: ["studio.costs", "sidebar.financial"],
+    related: ["dashboard.costs", "sidebar.financial"],
   },
-  "studio.kpi.failures": {
+  "dashboard.kpi.failures": {
     title: "Failures",
-    area: "Scenario studio",
+    area: "Dashboard",
     summary: "Mean number of engines that failed in service during the replay, with the worst single draw below.",
     read: [
       "Each failure costs the failure price, takes a longer corrective job (+5 cycles) and keeps the aircraft down while it waits for a bay.",
@@ -170,49 +247,49 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     caveats: ["Zero observed failures does not establish zero future risk; it is one validation fleet over a finite replay."],
     related: ["concept.overfitting"],
   },
-  "studio.kpi.downtime": {
+  "dashboard.kpi.downtime": {
     title: "Downtime",
-    area: "Scenario studio",
-    summary: "Share of aircraft-cycles spent out of service: failed and waiting, grounded and waiting, or in a bay.",
-    method: ["Downtime % = 100 × down aircraft-cycles / (engines × replay cycles). The subtitle gives the absolute count."],
+    area: "Dashboard",
+    summary: "Aircraft-cycles spent out of service: failed and waiting, grounded and waiting, or in a bay.",
+    method: ["One aircraft out of service for one cycle is one aircraft-cycle. Downtime % = 100 × down aircraft-cycles / (aircraft × replay cycles)."],
     read: ["Lower is better. It is the complement of active aircraft-cycles."],
-    related: ["studio.kpi.active"],
+    related: ["dashboard.kpi.availability"],
   },
-  "studio.kpi.active": {
-    title: "Active aircraft-cycles",
-    area: "Scenario studio",
-    summary: "Share of aircraft-cycles the fleet was available to fly: 100 − downtime %.",
+  "dashboard.kpi.availability": {
+    title: "Fleet availability",
+    area: "Dashboard",
+    summary: "Share of aircraft-cycles the fleet was available to fly: 100 − downtime %. The subtitle converts it into the average number of aircraft flying.",
     read: ["Higher is better. Planned maintenance lowers it a little; failures and queues lower it a lot."],
-    related: ["studio.kpi.downtime"],
+    related: ["dashboard.kpi.downtime"],
   },
-  "studio.kpi.utilization": {
+  "dashboard.kpi.utilization": {
     reading: ["littles-law"],
     title: "Bay utilization",
-    area: "Scenario studio",
+    area: "Dashboard",
     summary: "Share of bay-cycles with a job in progress, over all bays including reserved ones.",
     read: [
       "Neither high nor low is good by itself: high utilization with queues means too few bays; low utilization means paying idle cost for spare capacity, which reserved bays deliberately hold.",
     ],
-    related: ["studio.costs"],
+    related: ["dashboard.costs"],
   },
-  "studio.kpi.preventive": {
+  "dashboard.kpi.preventive": {
     title: "Preventive jobs",
-    area: "Scenario studio",
+    area: "Dashboard",
     summary: "Mean number of planned jobs started before failure, including engines grounded at high risk.",
     read: ["More preventive work means fewer failures but more service cost and planned downtime; the right amount depends on prices and forecast quality."],
-    related: ["studio.kpi.corrective", "sidebar.parameters"],
+    related: ["dashboard.kpi.corrective", "sidebar.parameters"],
   },
-  "studio.kpi.corrective": {
+  "dashboard.kpi.corrective": {
     title: "Corrective jobs",
-    area: "Scenario studio",
+    area: "Dashboard",
     summary: "Mean number of jobs started after a failure. Each lasts 5 cycles longer than planned work.",
     read: ["It can be lower than failures when failed engines are still waiting for a bay at the end."],
-    related: ["studio.kpi.failures"],
+    related: ["dashboard.kpi.failures"],
   },
-  "studio.kpi.waiting": {
+  "dashboard.kpi.waiting": {
     reading: ["littles-law"],
     title: "Waiting at end",
-    area: "Scenario studio",
+    area: "Dashboard",
     summary: "Mean number of engines still waiting for a bay when the replay stops: failed or grounded, not yet started.",
     read: [
       "A non-zero value signals a queue: the shop is short of capacity for this workload. Subtitle: mean groundings over the run, and jobs still in a bay at the end.",
@@ -220,9 +297,9 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     caveats: ["The replay is finite: unfinished work at the horizon is not priced beyond the last cycle."],
     related: ["studio.shopfloor"],
   },
-  "studio.costs": {
+  "dashboard.costs": {
     title: "Cost breakdown",
-    area: "Scenario studio",
+    area: "Dashboard",
     summary: "Mean cost per run split into maintenance (service + setup), downtime, failures and idle bays, next to the baseline.",
     read: [
       "Shows which driver moves when you change a parameter: more bays trade idle cost for less waiting; a lower threshold trades service cost for fewer failures.",
@@ -230,10 +307,10 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     ],
     related: ["sidebar.financial", "concept.hindsight"],
   },
-  "studio.paired": {
+  "dashboard.paired": {
     reading: ["variance-reduction"],
     title: "Paired comparison per draw",
-    area: "Scenario studio",
+    area: "Dashboard",
     summary: "Your scenario's cost and the baseline's cost in each duration draw, on identical engines and job durations.",
     read: ["Consistent gaps across draws are more convincing than a mean difference driven by one draw."],
     caveats: ["The spread shows sensitivity to job durations, not to new fleets."],

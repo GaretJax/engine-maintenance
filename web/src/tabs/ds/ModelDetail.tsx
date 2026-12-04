@@ -143,13 +143,14 @@ function ModelKpis({ k }: { k: RulKey }) {
         return (
           <Kpi
             key={m}
-            help={HELP[help] ? help : undefined}
+            help={help}
             label={`${METRIC_LABEL[m]}${m === "brier" ? " (30-cycle risk)" : " (point RUL)"}`}
             value={show(v)}
             unit={unit}
             accent={modelColor(k)}
             delta={isAge ? null : m === "bias" ? Math.abs(v) - Math.abs(age) : v - age}
-            deltaFormat={(d) => `${fmt.signed(d, digits)} vs Age only${m === "bias" ? " (|bias|)" : ""}`}
+            deltaFormat={(d) => fmt.signed(d, digits)}
+            versus={m === "bias" ? "Age only (size)" : "Age only"}
             better="lower"
             sub={
               <span>
@@ -222,7 +223,7 @@ function RankStrip({ k }: { k: RulKey }) {
     <Card
       title="Where it ranks, by subset"
       subtitle={`${modelShort(k)} (large dot, with its rank) against the other five models (grey). Bias is ranked by its size.`}
-      help={HELP["models.subset"] ? "models.subset" : undefined}
+      help="models.scorecard"
       actions={
         <Segmented
           size="sm"
@@ -292,13 +293,13 @@ function PredVsActual({ k }: { k: RulKey }) {
     <Card
       title="Forecast vs actual on validation"
       subtitle="Each dot is one validation inspection. On the dashed line the forecast is exact; above it the model over-predicts remaining life (optimistic)."
-      help={HELP["forecasts.scatter"] ? "forecasts.scatter" : undefined}
+      help="forecasts.inspection-scatter"
     >
       {view ? <EChart option={view.option} height={270} /> : <Loading height={270} />}
       {view && (
         <p className="mt-1 text-[11px] text-slate-500">
           {view.within} of {view.n} forecasts within ±30 cycles.
-          {view.zeros > 0 && ` ${view.zeros} zero-RUL fallback forecast${view.zeros > 1 ? "s" : ""} (no support at that age).`} The shaded band holds the inspections that count as events for the 30-cycle risk.
+          {view.zeros > 0 && ` ${view.zeros} forecast${view.zeros > 1 ? "s" : ""} clipped at 0 cycles.`} The shaded band holds the inspections that count as events for the 30-cycle risk.
         </p>
       )}
     </Card>
@@ -376,7 +377,7 @@ function ModelCalibration({ k, regular, urgent }: { k: RulKey; regular: number; 
             ? `Logistic curve fit on ${cal.inspections} calibration inspections (${cal.events} events). Other models in grey. Dashed: your working scenario's thresholds.`
             : undefined
         }
-        help={HELP["models.calibration-curves"] ? "models.calibration-curves" : "pipeline.calibration"}
+        help="models.calibration-curves"
       >
         {view ? <EChart option={view.option} height={280} /> : <Loading height={280} />}
         {view && (
@@ -390,7 +391,7 @@ function ModelCalibration({ k, regular, urgent }: { k: RulKey; regular: number; 
         className="xl:col-span-2"
         title="Reliability on validation"
         subtitle="Mean predicted probability vs observed rate per bin; whiskers are 95% Wilson intervals; marker area ∝ inspections."
-        help={HELP["models.reliability"] ? "models.reliability" : undefined}
+        help="models.reliability"
       >
         {rows ? <Reliability model={rulToRisk(k)} rows={rows} /> : <Loading height={250} />}
         <p className="mt-1 text-[11px] text-slate-500">19 events among 132 inspections: most bins hold a few events, so intervals are wide.</p>

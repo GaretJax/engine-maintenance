@@ -175,7 +175,7 @@ export const SHARED_TOPICS: HelpRegistry = {
       "Under threshold dispatch, prices only change the bill, not the decisions. Under optimized dispatch, **service** and **failure** prices (and the spend cap) also change which engines are started.",
     ],
     caveats: ["Not aviation quotes. Idle cost is not the price of buying or staffing a bay, so no capacity investment follows from these numbers."],
-    related: ["concept.lens", "studio.costs"],
+    related: ["concept.lens", "dashboard.costs"],
   },
   "sidebar.parameters": {
     reading: ["dejonge2020", "littles-law"],

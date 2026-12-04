@@ -305,8 +305,11 @@ export function Kpi({
   sub,
   accent,
   help,
+  versus = "baseline",
 }: {
   help?: string;
+  /** What the delta compares against, shown after it. */
+  versus?: string;
   label: string;
   value: string;
   unit?: string;
@@ -336,7 +339,7 @@ export function Kpi({
       </div>
       {delta !== undefined && delta !== null && (
         <div className={`mt-0.5 text-xs font-medium tabular-nums ${tone}`}>
-          {arrow} {deltaFormat(delta)} <span className="font-normal text-slate-400">vs baseline</span>
+          {arrow} {deltaFormat(delta)} <span className="font-normal text-slate-400">vs {versus}</span>
         </div>
       )}
       {sub && <div className="mt-0.5 text-[11px] text-slate-500">{sub}</div>}

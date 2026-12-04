@@ -22,7 +22,7 @@ export const MODEL_PROFILES: Record<RulKey, ModelProfile> = {
     oneLine: "Forecasts the mean remaining life of the fit engines in the same subset that were still running at this age.",
     facts: [
       "Inputs: subset and operating age only. Nothing is fitted beyond the lifetime table.",
-      "Ages past every fit engine's failure have no support; the point forecast is then zero (a fallback, counted in the errors).",
+      "Ages past every fit engine's failure have no support; the point forecast is then zero. No validation inspection reaches such an age.",
       "It is the benchmark that tells you what the sensors add.",
     ],
   },

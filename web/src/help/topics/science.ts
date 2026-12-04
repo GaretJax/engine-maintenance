@@ -1174,7 +1174,7 @@ export const SCIENCE_TOPICS: HelpRegistry = {
       "Combinations run one after another on the main thread, yielding between them so the progress bar updates. Optimized dispatch and the seeded random-slots lottery are included.",
     ],
     read: [
-      "Usually takes a few seconds; the optimized policies are the slowest. The page stays usable but may stutter.",
+      "Took about one second in a desktop headless Chromium test; slower devices take longer. The page may stutter while it runs.",
       "Green = every run matched. Red list = mismatches (first 50 shown).",
     ],
     related: ["snapshot.verify"],

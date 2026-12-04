@@ -211,6 +211,7 @@ function ReadingList() {
 
 const TAB_NAMES: Record<string, string> = {
   pipeline: "Pipeline overview",
+  dashboard: "Dashboard",
   studio: "Scenario studio",
   landscape: "Parameter landscape",
   optimizer: "Optimizer",
