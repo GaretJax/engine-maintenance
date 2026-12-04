@@ -166,7 +166,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
       "The gap between a forecaster and the best benchmark is what forecasting buys on this shop floor. The gap between forecasters shows whether better validation scores translate into lower cost.",
       "Bars split cost into maintenance, downtime, failures and idle bays; benchmark bars are paler. With the hindsight baseline selected, a dashed line marks the cost bound.",
       "**Use** switches your working scenario to that forecaster.",
-      "The **Relative to** tab shows each row's mean total cost as a % change from the Dashboard's baseline (or the hindsight bound), most negative first: green rows are cheaper than the baseline.",
+      "The **Relative to a baseline** tab picks one row (a forecaster or a no-forecast benchmark) as the baseline, which sits at 0, and shows every other row's mean total cost as a % change from it, most negative first: green rows are cheaper. It starts from the Dashboard baseline when that is the age-only forecast or a benchmark, else from the age-only forecast.",
     ],
     caveats: [
       "Exploratory: the same fleet was used to choose and to report, so the cheapest row is optimistic (winner's curse).",

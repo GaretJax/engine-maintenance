@@ -58,19 +58,23 @@ export function useForecasterComparison(): Row[] | null {
 
 export function ForecasterComparison({
   hindsight,
-  baseline,
+  defaultRef,
 }: {
   hindsight?: number | null;
-  /** When given, a second tab shows each row's total cost relative to this baseline. */
-  baseline?: { label: string; total: number } | null;
+  /** Row the relative tab starts from (a forecaster or benchmark key); defaults to the age-only forecast. */
+  defaultRef?: string | null;
 }) {
   const rows = useForecasterComparison();
   const [view, setView] = useState<"absolute" | "relative">("absolute");
-  const showRelative = view === "relative" && !!baseline;
+  const [refPick, setRefPick] = useState<string | null>(null);
+  const showRelative = view === "relative";
   const scenario = useStore((s) => s.scenario);
   const setScenario = useStore((s) => s.setScenario);
   const sorted = useMemo(() => (rows ? [...rows].sort((a, b) => a.result.summary.total_cost - b.result.summary.total_cost) : null), [rows]);
   const current = rows?.find((r) => r.key === scenario.model) ?? null;
+  const refKey = [refPick, defaultRef, "age_risk"].find((k) => k && rows?.some((r) => r.key === k)) ?? rows?.[0]?.key;
+  const ref = rows?.find((r) => r.key === refKey) ?? null;
+  const refLabel = ref ? `${ref.label}${ref.kind === "benchmark" ? " (no forecast)" : ""}` : "";
 
   const option = useMemo<EChartsOption | null>(() => {
     if (!sorted) return null;
@@ -143,37 +147,54 @@ export function ForecasterComparison({
   const cur = current?.result.summary;
   return (
     <div>
-      {baseline && (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <Segmented
-            size="sm"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "absolute", label: "Final cost" },
-              { value: "relative", label: `Relative to ${baseline.label}` },
-            ]}
-          />
-          {showRelative && (
-            <span className="text-[11px] text-slate-500">
-              % change in mean total cost vs {baseline.label} ({fmt.num(baseline.total, 0)}); green is cheaper.
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Segmented
+          size="sm"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "absolute", label: "Final cost" },
+            { value: "relative", label: "Relative to a baseline" },
+          ]}
+        />
+        {showRelative && ref && (
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
+            Baseline
+            <select
+              value={ref.key}
+              onChange={(e) => setRefPick(e.target.value)}
+              className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[12px] text-slate-800"
+            >
+              <optgroup label="Forecasters">
+                {rows!.filter((r) => r.kind === "model").map((r) => (
+                  <option key={r.key} value={r.key}>{r.label}{r.key === scenario.model ? " (yours)" : ""}</option>
+                ))}
+              </optgroup>
+              <optgroup label="No-forecast benchmarks">
+                {rows!.filter((r) => r.kind === "benchmark").map((r) => (
+                  <option key={r.key} value={r.key}>{r.label}</option>
+                ))}
+              </optgroup>
+            </select>
+            <span>
+              % change in mean total cost vs {refLabel} ({fmt.num(ref.result.summary.total_cost, 0)}), which sits at 0; green is cheaper.
             </span>
-          )}
-        </div>
-      )}
-      {showRelative ? (
+          </label>
+        )}
+      </div>
+      {showRelative && ref ? (
         <Tornado
           mode="relative"
           sort="value"
           items={sorted.map((r) => ({
-            label: `${r.key === scenario.model ? "▶ " : ""}${r.label}${r.kind === "benchmark" ? " (no forecast)" : ""}`,
-            from: baseline!.total,
+            label: `${r.key === scenario.model ? "▶ " : ""}${r.label}${r.kind === "benchmark" ? " (no forecast)" : ""}${r.key === ref.key ? " · baseline" : ""}`,
+            from: ref.result.summary.total_cost,
             to: r.result.summary.total_cost,
             better: "lower" as const,
             strong: r.key === scenario.model,
             format: (v: number) => fmt.num(v, 0),
           }))}
-          empty={`Every row costs the same as ${baseline!.label}.`}
+          empty={`Every row costs the same as ${refLabel}.`}
         />
       ) : (
         <EChart option={option} height={70 + sorted.length * 30} />

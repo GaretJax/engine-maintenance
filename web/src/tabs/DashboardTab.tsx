@@ -166,11 +166,11 @@ export function DashboardTab() {
       <Card
         help="dashboard.forecasters"
         title="Forecasters and no-forecast benchmarks: final cost"
-        subtitle="All six forecasters and the three benchmark dispatch rules, run on your shop-floor model, policy, prices and parameters. Final cost by driver, or each one's change in total cost relative to the baseline; ▶ marks your forecaster."
+        subtitle="All six forecasters and the three benchmark dispatch rules, run on your shop-floor model, policy, prices and parameters. Final cost by driver, or each one's change in total cost relative to a baseline forecaster or benchmark (which sits at 0); ▶ marks your forecaster."
       >
         <ForecasterComparison
           hindsight={chosen.hindsight ? hMean : null}
-          baseline={chosen.hindsight ? (hMean !== null ? { label: "hindsight bound", total: hMean } : null) : b ? { label: chosen.label, total: b.total_cost } : null}
+          defaultRef={chosen.id === "age-model" ? "age_risk" : chosen.id.startsWith("ref:") ? chosen.id.slice(4) : null}
         />
       </Card>
 
