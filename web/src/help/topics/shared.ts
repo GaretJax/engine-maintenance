@@ -196,6 +196,10 @@ export const SHARED_TOPICS: HelpRegistry = {
     ],
     caveats: [
       "*Optimized* is short-sighted: it optimizes each dispatch on its own, using mean job lengths, and does not plan ahead for bays freeing up later.",
+      "Its saving compares *service now* with *a failure within 30 cycles*. Under the rolling schedule the real alternative is *decide again next cycle*, which costs almost nothing while bays are free, so it tends to service engines earlier than needed.",
+      "It counts only the service and failure prices: downtime, setup and idle prices are charged in the result but ignored when choosing. Counting a planned job's downtime would raise the break-even risk, but would not remove the short-sightedness.",
+      "So it is not a cost optimum: a well-set risk threshold can cost less. Example with snapshot prices, 7 bays (4 regular), reference forest: threshold 92% costs 1,545, Optimized 1,890 (the same as a 30% threshold), with 1.1 failures in both.",
+      "Hidden in the Simple view for these reasons.",
       "The library solves a 0/1 MILP with HiGHS; in the browser the same optimum is found exactly because all preventive cost estimates are equal.",
     ],
     related: ["sidebar.shopfloor", "sidebar.parameters", "sidebar.financial", "concept.risk"],

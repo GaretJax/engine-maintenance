@@ -276,22 +276,39 @@ export function Sidebar() {
           )
         }
       >
-        <Field label={simple ? "How engines are picked" : "Preventive dispatch"} help="sidebar.dispatch" group>
+        {simple ? (
+          dispatch === "optimized" && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-900">
+              This plan uses the optimized rule, an advanced option of the Full view.{" "}
+              <button type="button" className="font-medium underline" onClick={() => setPolicy(schedule, "threshold", reservation)}>
+                Use a risk level instead
+              </button>
+            </div>
+          )
+        ) : (
+        <Field label="Preventive dispatch" help="sidebar.dispatch" group>
           <Segmented
             block
             value={dispatch}
             onChange={(v) => setPolicy(schedule, v, reservation)}
             options={[
-              { value: "threshold", label: simple ? "By risk level" : DISPATCH_LABELS.threshold },
+              { value: "threshold", label: DISPATCH_LABELS.threshold },
               {
                 value: "optimized",
-                label: simple ? "Best savings" : DISPATCH_LABELS.optimized,
+                label: DISPATCH_LABELS.optimized,
                 disabled: schedule === "batch",
                 title: schedule === "batch" ? "Needs the Rolling schedule (step 1)" : "Expected-saving selection with a spend cap",
               },
             ]}
           />
         </Field>
+        )}
+        {!simple && dispatch === "optimized" && (
+          <p className="-mt-1 text-[10.5px] leading-snug text-amber-800">
+            Short-sighted: starts a job when risk × (failure + repair service) beats a planned service now, ignoring downtime, setup and idle prices and the
+            option to wait a cycle. It often services early and can cost more than a well-set risk threshold.
+          </p>
+        )}
         <Field label={simple ? "Bays kept free" : "Bay reservation"} help="sidebar.reservation" group>
           <Segmented
             block

@@ -29,9 +29,9 @@ export function DashboardTab() {
   const errors = useScenarioErrors();
   const spec = useMemo(() => (errors.length ? null : scenarioCase(bundle, scenario)), [bundle, scenario, errors.length]);
   const simple = useSimple();
-  // The hindsight bound (an LP cost floor) is left out of the simple view.
+  // The hindsight bound (an LP cost floor) and the optimized dispatch rule are left out of the simple view.
   const options = useMemo(
-    () => baselineOptions(bundle, scenario, saved).filter((o) => !(simple && o.id === "hindsight")),
+    () => baselineOptions(bundle, scenario, saved).filter((o) => !(simple && (o.id === "hindsight" || o.id.startsWith("policy:optimized")))),
     [bundle, scenario, saved, simple],
   );
   const { chosen, result: baseResult, hindsight, hProgress } = useBaseline(options);
