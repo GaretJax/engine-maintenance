@@ -16,6 +16,8 @@ export interface TornadoItem {
   from: number;
   to: number;
   better: "lower" | "higher" | "none";
+  /** Draw this row's label in bold (for example the working scenario's own row). */
+  strong?: boolean;
   /** Formats the from/to values (default: one decimal). */
   format?: (v: number) => string;
 }
@@ -29,8 +31,11 @@ export function Tornado({
   items,
   mode,
   empty = "No differences.",
+  sort = "magnitude",
 }: {
   items: TornadoItem[];
+  /** "magnitude": largest change first (default). "value": most negative first, as a ranking. */
+  sort?: "magnitude" | "value";
   /** "absolute": bars in the items' common unit. "relative": bars in % of the from value. */
   mode: "absolute" | "relative";
   empty?: string;
@@ -58,8 +63,8 @@ export function Tornado({
                 : d > 0;
           return { ...it, d, v, capped, fromZero, good };
         })
-        .sort((a, b) => Math.abs(b.v) - Math.abs(a.v)),
-    [items, mode],
+        .sort((a, b) => (sort === "value" ? a.v - b.v : Math.abs(b.v) - Math.abs(a.v))),
+    [items, mode, sort],
   );
   const changed = rows.some((r) => Math.abs(r.d) > EPS);
 
@@ -116,10 +121,11 @@ export function Tornado({
         axisLabel: {
           formatter: (k: string) => {
             const r = rows[Number(k)];
-            return `{l|${r.label}}\n{v|${f(r, r.from)} → ${f(r, r.to)}}`;
+            return `{${r.strong ? "s" : "l"}|${r.label}}\n{v|${f(r, r.from)} → ${f(r, r.to)}}`;
           },
           rich: {
             l: { fontSize: 11, color: "#0f172a", lineHeight: 14 },
+            s: { fontSize: 11, color: "#0f172a", lineHeight: 14, fontWeight: 700 },
             v: { fontSize: 10, color: "#64748b", lineHeight: 13 },
           },
         },

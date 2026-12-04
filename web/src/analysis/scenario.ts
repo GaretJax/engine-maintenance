@@ -26,6 +26,34 @@ export const RESERVATION_LABELS: Record<Reservation, string> = {
   reserved_risk: "Reserve for failures + high risk",
 };
 
+/** Short names that fit the scenario panel and tables. */
+export const RESERVATION_SHORT: Record<Reservation, string> = {
+  shared: "Shared",
+  reserved_failures: "For failures",
+  reserved_risk: "For high risk",
+};
+export const SCHEDULE_LABELS: Record<Schedule, string> = { batch: "Batch reviews", rolling: "Rolling" };
+export const DISPATCH_LABELS: Record<Dispatch, string> = { threshold: "Risk threshold", optimized: "Optimized (MILP)" };
+
+/** The comparable part of a policy: preventive dispatch and bay reservation, without the schedule. */
+export function policyChoiceLabel(policy: string): string {
+  const { dispatch, reservation } = decompose(policy);
+  return `${dispatch === "optimized" ? "Optimized" : "Threshold"} · ${RESERVATION_SHORT[reservation].toLowerCase()}`;
+}
+
+/** Policies that share a schedule with `policy` (the ones that can be compared with it). */
+export function sameSchedulePolicies(bundle: ReplayBundle, policy: string): string[] {
+  const sched = decompose(policy).schedule;
+  return bundle.manifest.policies.map((p) => p.name).filter((n) => decompose(n).schedule === sched);
+}
+
+/** Parameters made valid for a policy: reserved policies need 1 ≤ regular < total bays. */
+export function paramsFor(policy: Policy, p: Params): Params {
+  if (policy.reserved && !(p.regularSlots >= 1 && p.regularSlots < p.slots))
+    return { ...p, regularSlots: Math.max(1, Math.min(p.slots - 1, Math.floor(p.slots * 0.7))) };
+  return p;
+}
+
 export function defaultScenario(bundle: ReplayBundle): Scenario {
   const m = bundle.manifest;
   return {
@@ -102,6 +130,19 @@ export function baselineOptions(bundle: ReplayBundle, s: Scenario, saved: SavedS
       spec: { config: scenarioConfig(s), policy, modelIndex: modelIndex(bundle, "age_risk") },
     },
   ];
+  for (const name of sameSchedulePolicies(bundle, s.policy)) {
+    if (name === s.policy) continue;
+    const other = findPolicy(bundle, name);
+    const { dispatch, reservation } = decompose(name);
+    options.push({
+      id: `policy:${name}`,
+      label: policyChoiceLabel(name),
+      group: "Other dispatch / reservation, same parameters",
+      description: `${DISPATCH_LABELS[dispatch]} with ${RESERVATION_LABELS[reservation].toLowerCase()}: same schedule, prices, forecaster and parameters${other.reserved && !(s.params.regularSlots >= 1 && s.params.regularSlots < s.params.slots) ? " (70% of bays regular)" : ""}.`,
+      available: true,
+      spec: { config: scenarioConfig(s, paramsFor(other, s.params)), policy: other, modelIndex: modelIndex(bundle, s.model) },
+    });
+  }
   for (const ref of m.reference_policies) {
     options.push({
       id: `ref:${ref.name}` as BaselineId,
@@ -139,7 +180,7 @@ export function baselineOptions(bundle: ReplayBundle, s: Scenario, saved: SavedS
       available: comparable,
       reason: comparable
         ? undefined
-        : "Different shop-floor model, assumptions or prices — alternative views of reality are not compared.",
+        : "Different service schedule, assumptions or prices — alternative views of reality are not compared.",
       spec: comparable
         ? {
             config: scenarioConfig(item.scenario),
@@ -160,4 +201,14 @@ export function describeParams(policy: Policy, p: Params): string {
   if (policy.ground_high_risk) parts.push(`ground at ≥ ${(100 * p.urgentRisk).toFixed(0)}%`);
   if (policy.preventive_rule === "optimize") parts.push(`spend cap ${p.budget ?? "∞"}`);
   return parts.join(" · ");
+}
+
+/** Operating engines already at or above a risk threshold at cycle 0: the backlog a policy inherits on a cold start. */
+export function startBacklog(bundle: ReplayBundle, model: string, threshold: number): number {
+  const { replay } = bundle;
+  const n = replay.engineCount;
+  const base = modelIndex(bundle, model) * replay.cyclesAvailable * n;
+  let c = 0;
+  for (let i = 0; i < n; i++) if (replay.risks[base + i] >= threshold) c++;
+  return c;
 }

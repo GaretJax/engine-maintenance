@@ -1,8 +1,12 @@
-/** Scenario builder: (1) shop-floor model, (2) financial model, (3) parameters, (4) forecaster. */
+/** Scenario builder: (1) shop-floor model (schedule + assumptions), (2) financial model, (3) policy & parameters, (4) forecaster. */
 import { useState, type ReactNode } from "react";
 import {
+  DISPATCH_LABELS,
   RESERVATION_LABELS,
+  RESERVATION_SHORT,
+  SCHEDULE_LABELS,
   compose,
+  policyChoiceLabel,
   decompose,
   findPolicy,
   type Dispatch,
@@ -12,7 +16,7 @@ import {
 import { useData } from "../data/DataContext";
 import { applicableParams, validateConfig } from "../sim/config";
 import { useStore } from "../state/store";
-import { MODEL_COLORS, POLICY_LABELS } from "../theme";
+import { MODEL_COLORS } from "../theme";
 import { HelpButton } from "../help/HelpUI";
 import { Button, Field, NumberInput, Segmented, Slider } from "./ui";
 
@@ -23,13 +27,6 @@ export const PRICE_PRESETS = [
   { id: "capacity", label: "Expensive idle capacity (idle 1)", patch: { idle: 1 } },
   { id: "setup", label: "Costly job setup (setup 5)", patch: { setup: 5 } },
 ] as const;
-
-/** Short names that fit the sidebar; the full names are the buttons' tooltips. */
-const RESERVATION_SHORT: Record<Reservation, string> = {
-  shared: "Shared",
-  reserved_failures: "For failures",
-  reserved_risk: "Failures + high risk",
-};
 
 /** A price input with its unit on a line below, so labels stay on one line in the two-column grid. */
 function Price({ label, unit, value, step, onChange }: { label: string; unit: string; value: number; step: number; onChange: (v: number) => void }) {
@@ -63,7 +60,7 @@ function NotUsed({ label }: { label: string }) {
   return (
     <div className="flex justify-between text-[11px] text-slate-400">
       <span>{label}</span>
-      <span>not used by this shop model</span>
+      <span>not used by this policy</span>
     </div>
   );
 }
@@ -141,8 +138,10 @@ export function Sidebar() {
   const a = scenario.assumptions;
   const c = scenario.costs;
   const errors = validateConfig({ ...a, ...p, costs: c }, policy, m.cycles_available);
+  // The schedule is part of the lens; dispatch and reservation are variables. Batch reviews cannot run optimized dispatch,
+  // so switching to batch falls back to the risk threshold.
   const setPolicy = (s: Schedule, d: Dispatch, r: Reservation) => {
-    const name = compose(d === "optimized" ? "rolling" : s, d, r);
+    const name = compose(s, s === "batch" ? "threshold" : d, r);
     setScenario({ policy: name });
     const next = findPolicy(bundle, name);
     if (next.reserved && !(p.regularSlots >= 1 && p.regularSlots < p.slots)) {
@@ -162,7 +161,7 @@ export function Sidebar() {
         help="sidebar.shopfloor"
         sub={
           <>
-            <b className="text-slate-700">{POLICY_LABELS[scenario.policy]}</b> — a view of reality, held fixed when comparing.
+            <b className="text-slate-700">{SCHEDULE_LABELS[schedule]}</b> schedule and assumptions — a view of reality, held fixed when comparing.
           </>
         }
       >
@@ -172,28 +171,9 @@ export function Sidebar() {
             value={schedule}
             onChange={(v) => setPolicy(v, dispatch, reservation)}
             options={[
-              { value: "batch", label: "Batch reviews", disabled: dispatch === "optimized", title: "Batch-optimized is not supported by the library" },
-              { value: "rolling", label: "Rolling" },
+              { value: "batch", label: SCHEDULE_LABELS.batch, title: "Dispatch only at review cycles; uses risk-threshold dispatch" },
+              { value: "rolling", label: SCHEDULE_LABELS.rolling, title: "Dispatch every cycle" },
             ]}
-          />
-        </Field>
-        <Field label="Preventive dispatch" help="sidebar.dispatch" group>
-          <Segmented
-            block
-            value={dispatch}
-            onChange={(v) => setPolicy(v === "optimized" ? "rolling" : schedule, v, reservation)}
-            options={[
-              { value: "threshold", label: "Risk threshold" },
-              { value: "optimized", label: "Optimized (MILP)", title: "Rolling only" },
-            ]}
-          />
-        </Field>
-        <Field label="Bay reservation" help="sidebar.reservation" group>
-          <Segmented
-            block
-            value={reservation}
-            onChange={(v) => setPolicy(schedule, dispatch, v)}
-            options={(Object.keys(RESERVATION_SHORT) as Reservation[]).map((r) => ({ value: r, label: RESERVATION_SHORT[r], title: RESERVATION_LABELS[r] }))}
           />
         </Field>
         <details className="rounded-md border border-slate-200 px-2 py-1.5">
@@ -259,7 +239,31 @@ export function Sidebar() {
         )}
       </Step>
 
-      <Step n={3} title="Shop-floor parameters" help="sidebar.parameters" sub="The variables to compare and optimize.">
+      <Step n={3} title="Policy & parameters" help="sidebar.parameters" sub={<>The variables to compare and optimize: <b className="text-slate-700">{policyChoiceLabel(scenario.policy)}</b>.</>}>
+        <Field label="Preventive dispatch" help="sidebar.dispatch" group>
+          <Segmented
+            block
+            value={dispatch}
+            onChange={(v) => setPolicy(schedule, v, reservation)}
+            options={[
+              { value: "threshold", label: DISPATCH_LABELS.threshold },
+              {
+                value: "optimized",
+                label: DISPATCH_LABELS.optimized,
+                disabled: schedule === "batch",
+                title: schedule === "batch" ? "Needs the Rolling schedule (step 1)" : "Expected-saving selection with a spend cap",
+              },
+            ]}
+          />
+        </Field>
+        <Field label="Bay reservation" help="sidebar.reservation" group>
+          <Segmented
+            block
+            value={reservation}
+            onChange={(v) => setPolicy(schedule, dispatch, v)}
+            options={(Object.keys(RESERVATION_SHORT) as Reservation[]).map((r) => ({ value: r, label: RESERVATION_SHORT[r], title: RESERVATION_LABELS[r] }))}
+          />
+        </Field>
         <Field label="Total bays">
           <Slider value={p.slots} min={1} max={30} onChange={(v) => setParams({ slots: v, regularSlots: Math.min(p.regularSlots, Math.max(1, v - 1)) })} />
         </Field>

@@ -6,7 +6,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { type BaselineOption, baselineOptions, scenarioCase } from "../analysis/scenario";
 import { FleetHeatmap, OutcomeSankey } from "../charts/shopfloor";
-import { ChangeTornados } from "../charts/tornado";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Button, Card, Caveat, Kpi, PageHeader, Segmented, Spinner } from "../components/ui";
@@ -307,13 +306,10 @@ export function PipelineTab() {
           </div>
         )}
         {stage === "results" && s && (
-          <ResultsPanel s={s} bs={bs ?? null} bases={bases} base={base} onBase={setBaseId} costs={scenario.costs} />
+          <ResultsPanel s={s} bs={bs ?? null} bases={bases} base={base} onBase={setBaseId} />
         )}
       </Card>
 
-      <Caveat title="Read the costs as illustrative.">
-        {m.limitation} Prices are scenario inputs, not estimates of real airline costs.
-      </Caveat>
     </div>
   );
 }
@@ -670,14 +666,12 @@ function ResultsPanel({
   bases,
   base,
   onBase,
-  costs,
 }: {
   s: Summary;
   bs: Summary | null;
   bases: BaselineOption[];
   base: BaselineOption | undefined;
   onBase: (id: string) => void;
-  costs: Parameters<typeof ChangeTornados>[0]["costs"];
 }) {
   return (
     <div className="space-y-4">
@@ -724,7 +718,6 @@ function ResultsPanel({
               sub={`baseline ${fmt.num(bs.failures, 1)} · means over the paired draws`}
             />
           </div>
-          <ChangeTornados from={bs} to={s} costs={costs} empty="The baseline gives exactly the same results." />
         </>
       ) : (
         <Caveat tone="danger">The baseline could not be simulated.</Caveat>

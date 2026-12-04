@@ -1304,4 +1304,25 @@ export const SCIENCE_TOPICS: HelpRegistry = {
     caveats: ["Models are never retrained or run in the browser, so changing the risk horizon or sensor window is not possible here."],
     related: ["snapshot.verify"],
   },
+  "caveats.warmup": {
+    reading: ["variance-reduction"],
+    title: "Cold start: no warm-up period",
+    area: "Caveats",
+    summary:
+      "Every run starts at cycle 0 with the fleet at its inspection ages and no history of the policy, so engines the policy would already have serviced are all eligible at once. Early cycles clear that backlog; costs and KPIs include it.",
+    method: [
+      "The size of the backlog depends on the forecaster and the preventive threshold: with the reference forest, 30 engines are at or above 5% risk at cycle 0, 25 at 10%, 19 at 30%; with the age-only forecast, 68 at 5%. The Caveats tab and the Project page show the number for the working scenario.",
+      "Low thresholds (low risk appetite) suffer most: the preventive queue is full from the first cycle, bays saturate, and waiting and downtime rise for reasons that would not persist once the policy had been running.",
+    ],
+    read: [
+      "Treat differences between thresholds, especially low ones, as including a start-up cost that a running shop would not pay every period.",
+    ],
+    caveats: [
+      "Not implemented. Possible remedies: a warm-up period whose costs and KPIs are discarded, excluding engines already above the threshold at cycle 0, or a steady-state starting mix of ages.",
+      "The fleet is closed (one job per engine, no arrivals), so a warm-up inside the current replay also shrinks the population; a proper fix needs a longer replay or serviced engines that re-enter.",
+      "The horizon has a matching end effect: jobs and failures just before the last cycle are cut off.",
+    ],
+    related: ["concept.replay", "sidebar.parameters", "caveats.page"],
+    tab: "caveats",
+  },
 };

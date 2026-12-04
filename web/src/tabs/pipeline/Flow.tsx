@@ -1,6 +1,6 @@
 /**
  * The pipeline as a flow diagram: four phases (data preparation, modeling,
- * decision, analysis) on a numbered spine, stages joined by labelled arrows,
+ * decision, analysis, results) on a numbered spine, stages joined by labelled arrows,
  * and a small live graphic in every stage.
  */
 import { Fragment, type ReactNode } from "react";
@@ -66,10 +66,20 @@ const PHASES: Phase[] = [
     n: 4,
     title: "Analysis",
     live: true,
-    blurb: "Every cycle is priced, and the result is compared with a baseline. Optimize parameters inside your shop-floor model.",
+    blurb: "Every cycle is priced: maintenance, downtime, failures and idle bays.",
     color: "#c2410c",
     band: "#fffaf5",
-    stages: ["cost", "results"],
+    stages: ["cost"],
+    explore: [["optimizer", "Optimizer"]],
+  },
+  {
+    n: 5,
+    title: "Results",
+    live: true,
+    blurb: "The bottom line against a baseline. Compare and optimize the policy, parameters and forecaster within your shop-floor model.",
+    color: "#be123c",
+    band: "#fff6f7",
+    stages: ["results"],
     explore: [],
   },
 ];

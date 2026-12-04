@@ -154,15 +154,6 @@ export function DashboardTab() {
         and jobs, and job lengths decide which engines fail before a bay frees up.
       </p>
 
-      {b && (
-        <Card
-          help="dashboard.tornado"
-          title={`What changed vs ${chosen.label}`}
-          subtitle="Baseline → scenario on the same paired draws, largest change first. Green is better, red is worse, grey has no better direction."
-        >
-          <ChangeTornados from={b} to={s} costs={scenario.costs} empty="The baseline gives exactly the same results. Pick another baseline above." />
-        </Card>
-      )}
 
       {chosen.hindsight && hindsight === null && <Spinner label={`Solving hindsight LP with HiGHS (${hProgress}/${scenario.assumptions.replications} draws)…`} />}
       {chosen.hindsight && (
@@ -175,9 +166,12 @@ export function DashboardTab() {
       <Card
         help="dashboard.forecasters"
         title="Forecasters and no-forecast benchmarks: final cost"
-        subtitle="All six forecasters and the three benchmark dispatch rules, run on your shop-floor model, prices and parameters. Sorted by mean total cost; ▶ marks your forecaster."
+        subtitle="All six forecasters and the three benchmark dispatch rules, run on your shop-floor model, policy, prices and parameters. Final cost by driver, or each one's change in total cost relative to the baseline; ▶ marks your forecaster."
       >
-        <ForecasterComparison hindsight={chosen.hindsight ? hMean : null} />
+        <ForecasterComparison
+          hindsight={chosen.hindsight ? hMean : null}
+          baseline={chosen.hindsight ? (hMean !== null ? { label: "hindsight bound", total: hMean } : null) : b ? { label: chosen.label, total: b.total_cost } : null}
+        />
       </Card>
 
       <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
@@ -237,6 +231,16 @@ export function DashboardTab() {
           )}
         </Card>
       </div>
+
+      {b && (
+        <Card
+          help="dashboard.tornado"
+          title={`What changed vs ${chosen.label}`}
+          subtitle="Baseline → scenario on the same paired draws, largest change first. Green is better, red is worse, grey has no better direction."
+        >
+          <ChangeTornados from={b} to={s} costs={scenario.costs} empty="The baseline gives exactly the same results. Pick another baseline above." />
+        </Card>
+      )}
 
       <div className="grid gap-4 [&>*]:min-w-0 2xl:grid-cols-[2fr_3fr]">
         <Card help="dashboard.activity" title="Maintenance activity" subtitle="Jobs and queues, mean per run. Each aircraft gets at most one job in the replay.">

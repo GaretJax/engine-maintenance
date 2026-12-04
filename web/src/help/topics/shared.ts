@@ -8,18 +8,23 @@ export const SHARED_TOPICS: HelpRegistry = {
     title: "Views of reality vs. variables",
     area: "Concepts",
     summary:
-      "A **shop-floor model** (schedule, dispatch rule, bay reservation and the replay assumptions) together with a **price set** is a *view of reality*: a description of how the shop works and what things cost. Shop-floor parameters (bays, split, thresholds, spend cap) and the forecaster are the *variables* you compare and optimize inside one view.",
+      "A **shop-floor model** (the service schedule, batch reviews or rolling, and the replay assumptions) together with a **price set** is a *view of reality*: how the shop's calendar works and what things cost. The **policy** (preventive dispatch and bay reservation), the **shop-floor parameters** (bays, split, thresholds, spend cap) and the **forecaster** are the *variables* you compare and optimize inside one view.",
     method: [
-      "Every comparison in the app, including baselines, the landscape, the optimizer and saved-scenario groups, holds the shop-floor model, the assumptions and the prices fixed.",
+      "Every comparison in the app, including baselines, the landscape, the optimizer and saved-scenario groups, holds the schedule, the assumptions and the prices fixed.",
+      "Dispatch and reservation can differ between compared configurations: the Dashboard offers the other policies of your schedule as baselines, the optimizer can search them, and saved scenarios with another policy share a group.",
       "Saved scenarios and baselines from a different view are listed but disabled, with the reason shown.",
     ],
     read: [
-      "Lower cost under *Rolling / high risk* than under *Batch / shared* says nothing about which shop is better: they describe different operations, and their costs are not on a shared scale.",
-      "Within one view, a lower paired cost for 7 bays than for 10 bays **is** a meaningful comparison on this fleet.",
+      "Lower cost under *Rolling* than under *Batch reviews* says nothing about which shop is better: the schedule describes how the shop is run, and the two calendars are not on a shared scale.",
+      "Within one view, *Threshold · shared* against *Optimized · for high risk*, or 7 bays against 10, **is** a meaningful paired comparison on this fleet.",
     ],
-    caveats: ["The CLI sweep never ranks the nine shop scenarios against each other, and neither does this app."],
+    caveats: [
+      "The CLI sweep reports each of its nine policies separately and does not rank them; the CLI snapshot tab keeps that layout.",
+      "No-forecast benchmarks always run rolling on shared bays; under *Batch reviews* they are a reference from the other schedule.",
+    ],
     related: ["concept.replay", "sidebar.shopfloor", "sidebar.financial", "sidebar.parameters"],
   },
+
   "concept.replay": {
     reading: ["saxena2008", "variance-reduction"],
     title: "The maintenance replay",
@@ -135,19 +140,20 @@ export const SHARED_TOPICS: HelpRegistry = {
   },
   "sidebar.shopfloor": {
     reading: ["dejonge2020", "littles-law"],
-    title: "① Shop-floor model",
+    title: "① Shop-floor model and policies",
     area: "Scenario panel",
     summary:
-      "How the maintenance shop operates: **when** work may start (service schedule), **how** preventive work is chosen (preventive dispatch) and **who may use which bay** (bay reservation). Together with the replay assumptions and the prices, this is a fixed view of reality: it is never optimized, and scenarios built on different shop-floor models are never compared.",
+      "How the maintenance shop operates. **Step ①** holds the fixed part: **when** work may start (service schedule) and the replay assumptions. Together with the prices it is a view of reality that is never optimized or compared across. **Step ③** holds the policy you compare: **how** preventive work is chosen (preventive dispatch) and **who may use which bay** (bay reservation), next to the shop-floor parameters.",
     method: [
-      "**Nine policies.** Service schedule × preventive dispatch gives three ways of working (*Batch reviews + Risk threshold*, *Rolling + Risk threshold*, *Rolling + Optimized (MILP)*; batch with optimized dispatch does not exist), each with three bay reservations (*Shared*, *For failures*, *Failures + high risk*).",
-      "**Every cycle, in this order:** finished jobs release their bay and the aircraft returns to service; operating engines that reach their recorded end of life fail; under *Failures + high risk*, operating engines whose forecast risk is at or above the **grounding threshold** are grounded (taken out of service before they fail); then, on dispatch cycles, bays are filled: grounded engines first, then preventive starts, then failed engines; finally every aircraft-cycle and bay-cycle is counted.",
+      "**Nine policies.** Service schedule × preventive dispatch gives three ways of working (*Batch reviews + Risk threshold*, *Rolling + Risk threshold*, *Rolling + Optimized (MILP)*; batch with optimized dispatch does not exist), each with three bay reservations (*Shared*, *For failures*, *For high risk*).",
+      "**Every cycle, in this order:** finished jobs release their bay and the aircraft returns to service; operating engines that reach their recorded end of life fail; under *For high risk*, operating engines whose forecast risk is at or above the **grounding threshold** are grounded (taken out of service before they fail); then, on dispatch cycles, bays are filled: grounded engines first, then preventive starts, then failed engines; finally every aircraft-cycle and bay-cycle is counted.",
       "**Dispatch cycles:** every cycle under *Rolling*; only every review interval (5 cycles) under *Batch reviews*. Between reviews nothing starts, even if bays are free.",
       "**Queue order:** grounded engines by highest risk at grounding; preventive candidates by highest current risk (threshold) or highest expected saving (optimized); failed engines by earliest failure.",
       "**Job lengths:** a drawn base of 3–7 cycles (the same draw for an engine in every configuration), +5 cycles after a failure, plus weekend padding (2 of every 7 days): rolling preventive and grounded jobs take 4–9 cycles, corrective jobs 11–16. Batch preventive jobs take one review interval plus padding (7 cycles).",
       "**One job per aircraft:** after maintenance an aircraft returns to service and is protected for the rest of the replay; grounded and failed engines cannot fail again while they wait.",
     ],
     read: [
+      "Changing the schedule starts a different view: comparisons, baselines and saved-scenario groups follow it. Changing dispatch or reservation keeps the view, so the result can be compared with your previous policy.",
       "Open the help next to each control for what that choice does and when it helps: [[sidebar.schedule|Service schedule]], [[sidebar.dispatch|Preventive dispatch]], [[sidebar.reservation|Bay reservation]].",
       "Which parameters matter depends on the policy: the panel greys out the ones a policy ignores (for example the spend cap outside optimized dispatch, or the regular / reserved split under *Shared*).",
     ],
@@ -169,7 +175,10 @@ export const SHARED_TOPICS: HelpRegistry = {
     read: [
       "Batch reviews leave bays idle between reviews and let failed engines wait up to a review interval, but give planned, uniform preventive jobs. Rolling uses bays more fully and reacts faster.",
     ],
-    caveats: ["*Optimized (MILP)* dispatch needs rolling starts; choosing it switches the schedule to Rolling."],
+    caveats: [
+      "The schedule is part of the shop-floor model (step ①): it is held fixed in every comparison.",
+      "*Optimized (MILP)* dispatch needs rolling starts, so under *Batch reviews* only *Risk threshold* is offered; switching to Batch reviews also switches dispatch to the threshold rule.",
+    ],
     related: ["sidebar.shopfloor", "sidebar.dispatch", "dashboard.capacity"],
   },
   "sidebar.dispatch": {
@@ -179,7 +188,7 @@ export const SHARED_TOPICS: HelpRegistry = {
     summary: "How the shop chooses which operating engines to service before they fail. Failed and grounded engines are handled separately and never compete with this choice.",
     method: [
       "**Risk threshold**: every operating engine whose calibrated 30-cycle failure probability is at or above the **preventive threshold** is a candidate; free regular bays are filled highest risk first. The spend cap is ignored.",
-      "**Optimized (MILP)**: for each operating engine, expected saving = probability × (failure price + service price × mean corrective job length) − service price × mean preventive job length. Engines with a positive saving are started, highest saving first, up to the free regular bays and the **spend cap** (estimated preventive spend per dispatch). The preventive threshold is ignored; the grounding threshold still applies under *Failures + high risk*.",
+      "**Optimized (MILP)**: for each operating engine, expected saving = probability × (failure price + service price × mean corrective job length) − service price × mean preventive job length. Engines with a positive saving are started, highest saving first, up to the free regular bays and the **spend cap** (estimated preventive spend per dispatch). The preventive threshold is ignored; the grounding threshold still applies under *For high risk*.",
     ],
     read: [
       "With snapshot prices a preventive job is worth starting when the probability exceeds about 6.8 / 23.4 ≈ 29%; the threshold rule instead starts anything above your threshold (10% by default) while bays are free.",
@@ -199,13 +208,13 @@ export const SHARED_TOPICS: HelpRegistry = {
     method: [
       "**Shared**: all bays are regular. Preventive and failed engines compete for the same bays (preventive starts come first on each dispatch, failed engines take what is left). No grounding.",
       "**For failures**: the *regular bays* setting splits the shop; preventive work may only use regular bays, failed engines use reserved bays first and then any free regular bay. No grounding.",
-      "**Failures + high risk**: as *For failures*, and engines at or above the **grounding threshold** are taken out of service at once (grounded). Grounded engines are dispatched before anything else, into reserved bays first, then regular ones.",
+      "**For high risk**: as *For failures*, and engines at or above the **grounding threshold** are taken out of service at once (grounded). Grounded engines are dispatched before anything else, into reserved bays first, then regular ones.",
     ],
     read: [
       "Reserving bays shortens the wait after a failure at the price of idle reserved capacity; grounding converts likely failures into planned jobs, but grounded aircraft count as down while they wait.",
       "Idle reserved bay-cycles are shown separately on the Dashboard's bay capacity chart.",
     ],
-    caveats: ["Grounding needs reserved bays and a risk forecast, so it is only offered with *Failures + high risk*."],
+    caveats: ["Grounding needs reserved bays and a risk forecast, so it is only offered with *For high risk*."],
     related: ["sidebar.shopfloor", "sidebar.parameters", "dashboard.capacity", "dashboard.downtime"],
   },
 
@@ -241,20 +250,24 @@ export const SHARED_TOPICS: HelpRegistry = {
   },
   "sidebar.parameters": {
     reading: ["dejonge2020", "littles-law"],
-    title: "③ Shop-floor parameters",
+    title: "③ Policy & parameters",
     area: "Scenario panel",
     summary:
-      "The knobs you compare and optimize within a fixed shop-floor model. Parameters the chosen model does not use are greyed out.",
+      "The variables you compare and optimize within a fixed shop-floor model: the policy (preventive dispatch and bay reservation) and the shop-floor parameters. Parameters the chosen policy does not use are greyed out.",
     method: [
+      "**Preventive dispatch** and **Bay reservation**: see [[sidebar.dispatch|Preventive dispatch]] and [[sidebar.reservation|Bay reservation]]. Under *Batch reviews* only the risk threshold is available.",
       "**Total bays**: always used; the number of jobs that can run at once.",
-      "**Regular bays (rest reserved)**: *For failures* and *Failures + high risk* only. Preventive work may use regular bays only; failed and grounded engines take reserved bays first, then any free regular bay. The label shows regular / reserved.",
+      "**Regular bays (rest reserved)**: *For failures* and *For high risk* only. Preventive work may use regular bays only; failed and grounded engines take reserved bays first, then any free regular bay. The label shows regular / reserved.",
       "**Preventive threshold (risk ≥)**: *Risk threshold* dispatch only; an operating engine becomes a preventive candidate at this 30-cycle failure probability. It can never exceed the grounding threshold.",
-      "**Grounding threshold (risk ≥)**: *Failures + high risk* only; at this risk an operating engine is grounded at once and queued ahead of everything else.",
+      "**Grounding threshold (risk ≥)**: *For high risk* only; at this risk an operating engine is grounded at once and queued ahead of everything else.",
       "**Preventive spend cap / dispatch**: *Optimized (MILP)* only; the estimated preventive spend (service price × mean preventive job length per start) allowed in one dispatch; tick *unlimited* to remove it.",
     ],
     read: ["Snapshot values: 10 bays, 7 regular / 3 reserved, 10% preventive, 50% grounding, cap 60."],
-    caveats: ["These are baseline choices, not validated operating targets."],
-    related: ["optimizer.page", "landscape.page"],
+    caveats: [
+      "These are baseline choices, not validated operating targets.",
+      "Low preventive thresholds inherit a large backlog at cycle 0 because the replay has no warm-up; see [[caveats.warmup|Cold start]].",
+    ],
+    related: ["optimizer.page", "landscape.page", "caveats.warmup"],
   },
   "sidebar.model": {
     reading: ["hoerl1970", "breiman2001", "friedman2001", "kingma2014", "esl"],

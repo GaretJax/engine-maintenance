@@ -7,7 +7,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     title: "Pipeline overview",
     area: "Pipeline overview",
     summary:
-      "The path from raw sensor data to shop-floor cost for the working scenario, in four phases: **data preparation** and **modeling** were run once by the Python CLI and frozen into the export; **decision** and **analysis** are re-simulated in your browser on every change.",
+      "The path from raw sensor data to shop-floor cost for the working scenario, in five phases: **data preparation** and **modeling** were run once by the Python CLI and frozen into the export; **decision**, **analysis** and **results** are re-simulated in your browser on every change.",
     source: ["Offline: the CLI snapshot exported by `engine-maintenance export-web`. Live: the in-browser replay."],
     read: [
       "Arrows name what flows from one stage to the next; the label between phases is what crosses the boundary (features into the models, probabilities into the replay, events into the cost).",
@@ -113,7 +113,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     method: [
       "**Cost reduction** = 1 − scenario total cost / baseline total cost, means over the paired draws. **Fleet availability** is the share of aircraft-cycles in service; its change is in percentage points. **Failures** are means over draws, so they can be fractional.",
       "The baselines: *Run to failure* (only failed engines are serviced), *Oldest first* (free bays go to the oldest operating engines), *Random slots* (a seeded lottery) and *Age-only forecast* (your shop-floor rules, but with the naive forecast). The three benchmarks run rolling dispatch on shared bays with your number of bays.",
-      "The tornados show which cost drivers and operational measures moved, largest first.",
+      "For every cost driver and operational measure, use the Dashboard with the same baseline: it adds tornado charts of what changed.",
     ],
     read: ["Run to failure answers *what does maintenance planning buy at all*; the age-only forecast answers *what do the sensors add*."],
     caveats: ["Exploratory: the same 132 engines were used to choose the models, so the gains are optimistic (winner's curse)."],
@@ -159,13 +159,14 @@ export const BUSINESS_TOPICS: HelpRegistry = {
       "The final cost of every forecaster under your working scenario, next to three dispatch rules that use no forecast: **Run to failure** (only failed engines), **All oldest** (fill free bays by operating age) and **Random slots** (a seeded lottery).",
     source: ["Simulated live: 6 forecasters + 3 benchmarks, each over the same paired duration draws."],
     method: [
-      "Forecasters keep your shop-floor model, dispatch rule, prices and parameters; only the risk forecast changes.",
+      "Forecasters keep your shop-floor model, policy, prices and parameters; only the risk forecast changes.",
       "Benchmarks run rolling dispatch on shared bays with your bay count, your prices and your replay assumptions.",
     ],
     read: [
       "The gap between a forecaster and the best benchmark is what forecasting buys on this shop floor. The gap between forecasters shows whether better validation scores translate into lower cost.",
       "Bars split cost into maintenance, downtime, failures and idle bays; benchmark bars are paler. With the hindsight baseline selected, a dashed line marks the cost bound.",
       "**Use** switches your working scenario to that forecaster.",
+      "The **Relative to** tab shows each row's mean total cost as a % change from the Dashboard's baseline (or the hindsight bound), most negative first: green rows are cheaper than the baseline.",
     ],
     caveats: [
       "Exploratory: the same fleet was used to choose and to report, so the cheapest row is optimistic (winner's curse).",
@@ -242,13 +243,14 @@ export const BUSINESS_TOPICS: HelpRegistry = {
   "studio.baseline": {
     title: "Baseline",
     area: "Scenario studio",
-    summary: "What the KPI deltas (▲▼) compare against. Every baseline shares your shop-floor model, assumptions and prices.",
+    summary: "What the KPI deltas (▲▼) compare against. Every baseline shares your service schedule, assumptions and prices.",
     method: [
-      "**Snapshot parameters**: your forecaster with the CLI's default bays and thresholds.",
+      "**Snapshot parameters**: your policy and forecaster with the CLI's default bays and thresholds.",
       "**Age-only forecast**: your parameters, naive forecaster.",
+      "**Other dispatch / reservation, same parameters**: each other policy of your schedule with your forecaster and parameters (a reserved policy without a valid split uses 70% regular bays).",
       "**No-forecast benchmarks**: run to failure, all oldest, random slots (rolling / shared).",
       "**Hindsight bound**: the lowest cost possible with perfect foresight (cost only).",
-      "**My saved scenarios**: any saved scenario with the same shop-floor model and prices.",
+      "**My saved scenarios**: any saved scenario with the same schedule, assumptions and prices, whatever its policy.",
     ],
     read: ["Deltas are paired means over the same duration draws. Green = better, red = worse."],
     caveats: ["Disabled entries explain why: a different view of reality, or a bound that does not apply."],
@@ -406,7 +408,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     title: "Parameter landscape",
     area: "Parameter landscape",
     summary:
-      "With the shop-floor model and prices fixed, map how bays, one other parameter and the forecaster change the outcome. This is the overview for comparing shop-floor parameters.",
+      "With the shop-floor model, policy and prices fixed, map how bays, one other parameter and the forecaster change the outcome. This is the overview for comparing shop-floor parameters; to compare policies, use a policy baseline on the Dashboard or tick several policies in the Optimizer.",
     source: ["Every cell is a full paired replay, run in parallel web workers in your browser."],
     read: ["Click any heatmap cell to load that configuration into the scenario."],
     caveats: ["Differences between neighbouring cells are often within draw-to-draw noise; read the shape of the landscape, not single cells."],
@@ -467,18 +469,21 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     title: "Optimizer",
     area: "Optimizer",
     summary:
-      "Finds the lowest mean-cost shop-floor parameters for your fixed shop-floor model, prices and forecaster, by simulating every point of a grid. It never chooses the shop model or the forecaster.",
+      "Finds the lowest mean-cost shop-floor parameters, and optionally the policy (preventive dispatch and bay reservation), for your fixed schedule, assumptions, prices and forecaster, by simulating every point of a grid. It never changes the schedule or the forecaster.",
     source: ["Simulated in parallel web workers in your browser; the same engine as the CLI `sweep-maintenance`, which it reproduces exactly."],
     caveats: [
       "Exploratory, not validated: selection and reporting use the same fleet, so the best configuration is optimistically biased.",
+      "Searching more policies multiplies the number of configurations, and with it the winner's curse.",
     ],
-    related: ["concept.overfitting", "landscape.page"],
+    related: ["concept.overfitting", "landscape.page", "concept.lens"],
   },
+
   "optimizer.space": {
     title: "Search space",
     area: "Optimizer",
-    summary: "Ranges for each parameter your shop-floor model uses, as from / to / step, or lists.",
+    summary: "The policies to search and ranges for each parameter they use, as from / to / step, or lists.",
     method: [
+      "**Policies**: your current dispatch · reservation is always searched; tick others from the same schedule to compare them. Each policy is searched over the parameters it uses (for example the spend cap only for optimized dispatch).",
       "Configurations are deduplicated the way the CLI does: shares mapping to the same whole number of regular bays count once, and splits that leave a pool empty are skipped.",
       "“Refine around best” narrows the ranges around the current winner with finer steps.",
     ],
@@ -548,7 +553,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
   "optimizer.table": {
     title: "Best tested configurations",
     area: "Optimizer",
-    summary: "The 25 cheapest feasible configurations. Click a row to apply it to the scenario.",
+    summary: "The 25 cheapest feasible configurations, with their policy when more than one was searched. Click a row to apply it (policy and parameters) to the scenario; — marks a parameter that row's policy does not use.",
     read: ["Many near-equal rows mean a flat landscape: the choice matters little at these prices. Prefer a configuration whose neighbours are also good."],
     related: ["concept.overfitting"],
   },
@@ -558,7 +563,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     title: "My scenarios",
     area: "My scenarios",
     summary: "Named scenarios saved in this browser's local storage. They survive reloads but stay on this device; export them to move or share.",
-    read: ["Scenarios are grouped by shop-floor model and prices; comparisons happen only inside a group."],
+    read: ["Scenarios are grouped by service schedule, assumptions and prices; comparisons happen only inside a group, where policies, parameters and forecasters may differ."],
     caveats: ["Clearing site data or a private window removes them. Export a backup if they matter."],
     related: ["concept.lens", "library.group"],
   },
@@ -571,7 +576,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
   "library.group": {
     title: "Scenario group",
     area: "My scenarios",
-    summary: "Saved scenarios that share one shop-floor model, assumptions and price set, simulated live and compared on the same draws.",
+    summary: "Saved scenarios that share one service schedule, assumptions and price set, simulated live and compared on the same draws. Their policies (dispatch and reservation) may differ.",
     read: [
       "Bars compare mean cost and failures; Δ best is the gap to the cheapest in the group. **Baseline** makes a scenario the comparison point in the Scenario studio (only possible within the working scenario's group).",
     ],

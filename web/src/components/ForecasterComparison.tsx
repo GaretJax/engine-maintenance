@@ -1,15 +1,16 @@
 /**
  * Every forecaster and every no-forecast benchmark under the working scenario's
- * shop-floor model, prices and parameters: final cost by driver and the main KPIs.
+ * shop-floor model, policy, prices and parameters: final cost by driver and the main KPIs.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Tornado } from "../charts/tornado";
 import { findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
 import { useData } from "../data/DataContext";
 import { type CaseResult, runCase } from "../sim/run";
 import { useStore } from "../state/store";
 import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, fmt } from "../theme";
 import { EChart, type EChartsOption } from "./EChart";
-import { Caveat } from "./ui";
+import { Caveat, Segmented } from "./ui";
 
 interface Row {
   key: string;
@@ -55,8 +56,17 @@ export function useForecasterComparison(): Row[] | null {
   }, [bundle, scenario]);
 }
 
-export function ForecasterComparison({ hindsight }: { hindsight?: number | null }) {
+export function ForecasterComparison({
+  hindsight,
+  baseline,
+}: {
+  hindsight?: number | null;
+  /** When given, a second tab shows each row's total cost relative to this baseline. */
+  baseline?: { label: string; total: number } | null;
+}) {
   const rows = useForecasterComparison();
+  const [view, setView] = useState<"absolute" | "relative">("absolute");
+  const showRelative = view === "relative" && !!baseline;
   const scenario = useStore((s) => s.scenario);
   const setScenario = useStore((s) => s.setScenario);
   const sorted = useMemo(() => (rows ? [...rows].sort((a, b) => a.result.summary.total_cost - b.result.summary.total_cost) : null), [rows]);
@@ -133,7 +143,41 @@ export function ForecasterComparison({ hindsight }: { hindsight?: number | null 
   const cur = current?.result.summary;
   return (
     <div>
-      <EChart option={option} height={70 + sorted.length * 30} />
+      {baseline && (
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <Segmented
+            size="sm"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "absolute", label: "Final cost" },
+              { value: "relative", label: `Relative to ${baseline.label}` },
+            ]}
+          />
+          {showRelative && (
+            <span className="text-[11px] text-slate-500">
+              % change in mean total cost vs {baseline.label} ({fmt.num(baseline.total, 0)}); green is cheaper.
+            </span>
+          )}
+        </div>
+      )}
+      {showRelative ? (
+        <Tornado
+          mode="relative"
+          sort="value"
+          items={sorted.map((r) => ({
+            label: `${r.key === scenario.model ? "▶ " : ""}${r.label}${r.kind === "benchmark" ? " (no forecast)" : ""}`,
+            from: baseline!.total,
+            to: r.result.summary.total_cost,
+            better: "lower" as const,
+            strong: r.key === scenario.model,
+            format: (v: number) => fmt.num(v, 0),
+          }))}
+          empty={`Every row costs the same as ${baseline!.label}.`}
+        />
+      ) : (
+        <EChart option={option} height={70 + sorted.length * 30} />
+      )}
       <div className="mt-2 overflow-x-auto">
         <table className="w-full min-w-[640px] text-[12.5px] tabular-nums">
           <thead>
@@ -187,8 +231,8 @@ export function ForecasterComparison({ hindsight }: { hindsight?: number | null 
         </table>
       </div>
       <p className="mt-2 text-[11px] leading-snug text-slate-500">
-        Forecasters run your dispatch rule ({POLICY_LABELS[scenario.policy]}) with your parameters. Benchmarks use no forecast and run rolling dispatch on shared
-        bays with the same number of bays. All rows share your prices, replay assumptions and paired duration draws. Rankings are exploratory: the replay fleet
+        Forecasters run your policy ({POLICY_LABELS[scenario.policy]}) with your parameters. Benchmarks use no forecast and run rolling dispatch on shared
+        bays with the same number of bays{scenario.policy.startsWith("batch") ? " (under Batch reviews they are a reference from the rolling schedule)" : ""}. All rows share your prices, replay assumptions and paired duration draws. Rankings are exploratory: the replay fleet
         was also used to choose the models (winner's curse).
       </p>
     </div>

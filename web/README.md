@@ -77,7 +77,9 @@ Topics live in `src/help/topics/*.ts` and accept `**bold**`, `*italic*`, `` `cod
 
 ## Comparison rules
 
-A shop-floor model (schedule, dispatch, bay reservation and assumptions) together with a price set is a *lens*: an alternative view of reality. The app never ranks lenses against each other. Inside a lens, shop-floor parameters and the forecaster are the variables to compare and optimize. Saved scenarios and baselines from another lens are shown but disabled for comparison.
+A shop-floor model (the service schedule, batch reviews or rolling, and the replay assumptions) together with a price set is a *lens*: an alternative view of reality. The app never ranks lenses against each other. Inside a lens, the policy (preventive dispatch and bay reservation), the shop-floor parameters and the forecaster are the variables to compare and optimize: the Dashboard offers the other policies of the schedule as baselines, the optimizer can search them, and saved scenarios are grouped by lens whatever their policy. Saved scenarios and baselines from another lens are shown but disabled for comparison.
+
+The replay has no warm-up: every run starts with the fleet at its inspection ages and no history of the policy, so low preventive thresholds inherit a backlog at cycle 0. This is documented (Caveats tab, Project page, `caveats.warmup` help topic) but not corrected.
 
 The CLI's warnings are kept next to the numbers they qualify: the replay fleet was also used for selection, so results are exploratory and optimistic (winner's curse). The hindsight bound is a cost bound only, valid for rolling/shared dispatch without grounding.
 

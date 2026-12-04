@@ -1,10 +1,11 @@
 /**
  * Global scenario selection plus the user's named scenario library.
  *
- * A *lens* = shop-floor model (policy + fixed assumptions) + financial model
- * (prices). Lenses are alternative views of reality and are never compared with
- * each other. Within a lens, shop-floor parameters and the forecast model are
- * the variables to compare and optimize.
+ * A *lens* = shop-floor model (service schedule + fixed assumptions) + financial
+ * model (prices). Lenses are alternative views of reality and are never compared
+ * with each other. Within a lens, the shop-floor policy (preventive dispatch and
+ * bay reservation), the shop-floor parameters and the forecast model are the
+ * variables to compare and optimize.
  */
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
@@ -35,6 +36,7 @@ export type BaselineId =
   | "ref:all_oldest"
   | "ref:random_slots"
   | "hindsight"
+  | `policy:${string}`
   | `saved:${string}`;
 
 export type TabId =
@@ -113,8 +115,11 @@ const newId = () =>
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
+/** Service schedule of a policy name: optimized dispatch always runs rolling. */
+export const scheduleOf = (policy: string) => (policy.startsWith("batch") ? "batch" : "rolling");
+
 export const lensKey = (s: Scenario) =>
-  JSON.stringify([s.policy, s.assumptions, s.costs]);
+  JSON.stringify([scheduleOf(s.policy), s.assumptions, s.costs]);
 
 export const sameLens = (a: Scenario, b: Scenario) => lensKey(a) === lensKey(b);
 

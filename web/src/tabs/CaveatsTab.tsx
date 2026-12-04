@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Card, Caveat, PageHeader } from "../components/ui";
 import { useData } from "../data/DataContext";
 import { fmt } from "../theme";
+import { WarmupText } from "../components/WarmupNote";
 import { CALIBRATION_CAVEATS } from "./ds/Calibration";
 import { WINDOW_WARNING } from "./ds/common";
 import { CV_WINNER_CAVEAT, DELTA_CAVEAT } from "./ds/HyperGrids";
@@ -171,6 +172,9 @@ export function CaveatsTab() {
           excluded.
         </>,
         <>
+          <b>Cold start (warm-up not modelled).</b> <WarmupText />
+        </>,
+        <>
           The replay is a finite {s.cycles}-cycle horizon, not a steady state. Events at cycle {s.cycles} are counted; no work starts there. A longer
           horizon makes much of the fleet finish.
         </>,
@@ -231,16 +235,16 @@ export function CaveatsTab() {
           <div className="rounded-lg border border-red-200 bg-red-50/60 p-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-red-800">Lenses — never compared</div>
             <p className="mt-1 text-sm text-slate-700">
-              A <b>shop-floor model</b> (one of the nine policies plus fixed assumptions such as durations and the clock) and a <b>price vector</b>{" "}
-              are alternative views of reality. Results under different lenses are not ranked against each other; that is why policy panels have
-              their own scales and there is no cross-policy chart.
+              A <b>shop-floor model</b> (the service schedule, batch reviews or rolling, plus fixed assumptions such as durations, the clock and the
+              paired draws) and a <b>price vector</b> are alternative views of reality. Results under different lenses are not ranked against each
+              other. The CLI snapshot keeps the CLI's own per-policy panels as exported.
             </p>
           </div>
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Variables — compared and optimized within a lens</div>
             <p className="mt-1 text-sm text-slate-700">
-              Within one fixed lens, <b>shop-floor parameters</b> (total bays, regular split, thresholds, spend cap) and the <b>forecaster</b> are the
-              variables to compare and optimize — always on paired draws, and always with the selection warnings below in mind.
+              Within one fixed lens, the <b>policy</b> (preventive dispatch and bay reservation), the <b>shop-floor parameters</b> (total bays, regular
+              split, thresholds, spend cap) and the <b>forecaster</b> are the variables to compare and optimize — always on paired draws, and always with the selection warnings below in mind.
             </p>
           </div>
         </div>

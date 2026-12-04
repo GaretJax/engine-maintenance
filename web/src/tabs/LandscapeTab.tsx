@@ -1,5 +1,5 @@
 /**
- * Fixed shop-floor model + prices → compare shop-floor parameters and forecast models.
+ * Fixed policy, schedule and prices → compare shop-floor parameters and forecast models.
  *
  * Small-multiple heatmaps (bays × one swept parameter) per forecaster, a
  * capacity envelope, and a model comparison at the current parameters.
@@ -166,7 +166,7 @@ export function LandscapeTab() {
       <PageHeader
         title="Parameter landscape"
         help="landscape.page"
-        lead="Holds the shop-floor model and prices fixed, then maps how the shop-floor parameters and the forecaster change the outcome. Click any heatmap cell to load that configuration into the scenario."
+        lead="Holds the shop-floor model, policy and prices fixed, then maps how the shop-floor parameters and the forecaster change the outcome. Click any heatmap cell to load that configuration into the scenario. To compare dispatch and reservation, use the Optimizer or a policy baseline on the Dashboard."
       />
       <div className="flex flex-wrap gap-2">
         <Badge>① {POLICY_LABELS[scenario.policy]}</Badge>
@@ -249,7 +249,7 @@ export function LandscapeTab() {
         <>
           {stale && (
             <Caveat tone="info" title="Results are from an earlier setting.">
-              The shop-floor model, prices, assumptions or fixed parameters changed since this sweep. Run it again to refresh.
+              The policy, schedule, prices, assumptions or fixed parameters changed since this sweep. Run it again to refresh.
             </Caveat>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -321,7 +321,7 @@ function ModelComparison({
     <Card
       title="Forecasters at the current parameters"
       help="landscape.models"
-      subtitle="Same shop-floor model, prices and parameters; only the forecast driving dispatch changes. Grey bars are no-forecast benchmarks (rolling / shared, same bays). Click a model to select it."
+      subtitle="Same shop-floor model, policy, prices and parameters; only the forecast driving dispatch changes. Grey bars are no-forecast benchmarks (rolling / shared, same bays). Click a model to select it."
       actions={<Select value={shown} onChange={setShown} options={METRICS.map((x) => ({ value: x.key, label: x.label }))} />}
     >
       <div className="grid gap-4 lg:grid-cols-[3fr_4fr]">

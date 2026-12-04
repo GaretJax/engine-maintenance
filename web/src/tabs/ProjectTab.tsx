@@ -10,6 +10,7 @@ import { HelpButton, ReferenceItem } from "../help/HelpUI";
 import { REFERENCES } from "../help/references";
 import { type TabId, useStore } from "../state/store";
 import { SERIES, fmt } from "../theme";
+import { WarmupText } from "../components/WarmupNote";
 
 interface SubsetRow {
   subset: string;
@@ -435,7 +436,7 @@ export function ProjectTab() {
             </div>
           </div>
 
-          <SectionTitle title="Limitations of the data" help="caveats.page" />
+          <SectionTitle title="Limitations" help="caveats.page" />
           <div className="grid gap-3 [&>*]:min-w-0 md:grid-cols-3">
             {[
               ["Simulated, not operational", "The engines are simulated commercial turbofans, not military aircraft. A cycle is a simulated operating cycle, not a flight hour or a sortie."],
@@ -447,6 +448,14 @@ export function ProjectTab() {
                 <p className="mt-1 text-[13px] leading-relaxed text-amber-900">{b}</p>
               </div>
             ))}
+          </div>
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-950">
+              Cold start: the replay has no warm-up <HelpButton topic="caveats.warmup" />
+            </div>
+            <p className="mt-1 max-w-5xl text-[13px] leading-relaxed text-amber-900">
+              <WarmupText />
+            </p>
           </div>
           <p className="mt-3 text-[13px] text-slate-600">
             The <Link tab="data">Data</Link> tab has the sensor histories, the split and the inspection draws in detail; <Link tab="caveats">Caveats &amp; method</Link>{" "}

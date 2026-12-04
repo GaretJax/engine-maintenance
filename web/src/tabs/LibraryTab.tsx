@@ -1,12 +1,12 @@
 /**
  * The user's named scenarios (kept in this browser's localStorage).
  *
- * Scenarios are grouped by lens (shop-floor model + assumptions + prices).
+ * Scenarios are grouped by lens (service schedule + assumptions + prices).
  * Comparisons happen only inside a group: different lenses are alternative
  * views of reality, not alternatives to rank.
  */
 import { useMemo, useRef, useState } from "react";
-import { describeParams, findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
+import { SCHEDULE_LABELS, compose, decompose, describeParams, findPolicy, modelIndex, policyChoiceLabel, scenarioConfig } from "../analysis/scenario";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { Badge, Button, Card, Caveat, DataTable, PageHeader } from "../components/ui";
 import { useData } from "../data/DataContext";
@@ -24,7 +24,7 @@ interface Evaluated {
 }
 
 function lensTitle(s: Scenario) {
-  return POLICY_LABELS[s.policy] ?? s.policy;
+  return `${SCHEDULE_LABELS[decompose(s.policy).schedule]} schedule`;
 }
 
 function lensDetails(s: Scenario, defaults: Scenario | null) {
@@ -124,9 +124,13 @@ export function LibraryTab() {
       { name: "Age-only forecast", notes: "Same shop floor, naive age forecast.", scenario: { ...base, model: "age_risk" } },
       { name: "Boosted trees, cautious", notes: "Lower preventive threshold.", scenario: { ...base, model: "boosted_risk", params: { ...base.params, regularRisk: Math.max(0.05, base.params.regularRisk - 0.1) } } },
     ];
+    // Another policy in the same schedule: comparable with the others.
+    const { schedule, reservation } = decompose(base.policy);
+    if (schedule === "rolling")
+      examples.push({ name: "Optimized dispatch", notes: "Same schedule and bays, expected-saving dispatch.", scenario: { ...base, policy: compose("rolling", "optimized", reservation) } });
     const now = new Date().toISOString();
     store.importSaved(examples.map((x) => ({ id: "", createdAt: now, updatedAt: now, ...x })));
-    setMessage({ tone: "ok", text: "Added four example scenarios, all in the snapshot's shop-floor model and prices." });
+    setMessage({ tone: "ok", text: `Added ${examples.length} example scenarios, all with the snapshot's schedule, assumptions and prices.` });
   };
 
   return (
@@ -197,7 +201,7 @@ export function LibraryTab() {
             <h2 className="text-base font-semibold text-slate-900">No saved scenarios yet</h2>
             <p className="max-w-md text-sm text-slate-600">
               Set up a scenario in the sidebar of any business tab and use <b>Save as…</b>, or save the current one above. Scenarios with the same
-              shop-floor model and prices are grouped so they can be compared.
+              service schedule, assumptions and prices are grouped so they can be compared.
             </p>
             <Button variant="primary" onClick={addExamples}>
               Add example scenarios
@@ -206,9 +210,9 @@ export function LibraryTab() {
         </Card>
       ) : (
         <>
-          <Caveat tone="info" title="Grouped by shop-floor model and prices.">
-            Different shop-floor models and price sets are alternative views of reality, so scenarios are only compared inside their own group. Within a
-            group, parameters and forecasters are the variables being compared.
+          <Caveat tone="info" title="Grouped by service schedule, assumptions and prices.">
+            Different schedules, assumptions and price sets are alternative views of reality, so scenarios are only compared inside their own group.
+            Within a group, the policy (dispatch and reservation), the parameters and the forecaster are the variables being compared.
           </Caveat>
           {groups.map(([key, items]) => (
             <LensGroup key={key} items={items} defaults={defaults} activeId={activeSavedId} baseline={baseline} />
@@ -380,6 +384,13 @@ function LensGroup({
               ),
             },
             {
+              key: "policy",
+              label: "Policy",
+              align: "left",
+              value: (e) => policyChoiceLabel(e.item.scenario.policy),
+              format: (v) => <span className="whitespace-nowrap">{String(v)}</span>,
+            },
+            {
               key: "params",
               label: "Parameters",
               align: "left",
@@ -491,7 +502,7 @@ function Actions({
         variant="ghost"
         disabled={!canBaseline && !isBaseline}
         onClick={onBaseline}
-        title={canBaseline ? "Compare the working scenario against this one" : "Only scenarios with the working scenario's shop-floor model and prices can be a baseline"}
+        title={canBaseline ? "Compare the working scenario against this one" : "Only scenarios with the working scenario's schedule, assumptions and prices can be a baseline"}
       >
         {isBaseline ? "✓ Baseline" : "Baseline"}
       </Button>

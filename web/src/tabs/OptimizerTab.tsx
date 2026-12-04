@@ -1,7 +1,7 @@
-/** Fixed shop-floor model, prices and forecaster → search shop-floor parameters. */
+/** Fixed schedule, assumptions, prices and forecaster → search the policy (dispatch, reservation) and shop-floor parameters. */
 import { useMemo, useRef, useState } from "react";
 import { type GridSpec, enumerateGrid, parseList, range } from "../analysis/grid";
-import { findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
+import { DISPATCH_LABELS, RESERVATION_SHORT, SCHEDULE_LABELS, decompose, findPolicy, modelIndex, paramsFor, policyChoiceLabel, sameSchedulePolicies, scenarioConfig } from "../analysis/scenario";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Badge, Button, Card, Caveat, DataTable, Field, Kpi, NumberInput, PageHeader, Progress, Stat } from "../components/ui";
@@ -18,6 +18,7 @@ import type { Policy } from "../sim/types";
 
 interface Evaluated {
   index: number;
+  policy: string;
   params: Params;
   result: CaseResult;
   feasible: boolean;
@@ -50,11 +51,27 @@ function RangeInput({ label, value, onChange, step, hint }: { label: string; val
 
 export function OptimizerTab() {
   const { bundle, pool } = useData();
-  const { scenario, setParams, saveAs, setTab } = useStore();
+  const { scenario, setParams, setScenario, saveAs, setTab } = useStore();
   const errors = useScenarioErrors();
   const m = bundle.manifest;
   const policy = findPolicy(bundle, scenario.policy);
-  const use = applicableParams(policy);
+  // Policies to search: the working one plus any other dispatch / reservation in the same schedule.
+  const candidates = useMemo(() => sameSchedulePolicies(bundle, scenario.policy), [bundle, scenario.policy]);
+  const [extra, setExtra] = useState<string[]>([]);
+  const searched = useMemo(
+    () => candidates.filter((n) => n === scenario.policy || extra.includes(n)),
+    [candidates, extra, scenario.policy],
+  );
+  const searchedPolicies = searched.map((n) => findPolicy(bundle, n));
+  const useOf = (name: string) => applicableParams(findPolicy(bundle, name));
+  // Union of the parameters the searched policies use: decides which search-space fields and table columns appear.
+  const use = searchedPolicies.reduce(
+    (u, p) => {
+      const a = applicableParams(p);
+      return { regularSplit: u.regularSplit || a.regularSplit, regularRisk: u.regularRisk || a.regularRisk, urgentRisk: u.urgentRisk || a.urgentRisk, budget: u.budget || a.budget };
+    },
+    { regularSplit: false, regularRisk: false, urgentRisk: false, budget: false },
+  );
 
   const [bays, setBays] = useState<[number, number, number]>([4, 15, 1]);
   const [shares, setShares] = useState("50, 60, 70, 80, 90");
@@ -64,7 +81,7 @@ export function OptimizerTab() {
   const [constraints, setConstraints] = useState<Constraints>({ maxMeanFailures: null, maxBays: null, maxWorstFailures: null, minActivePct: null });
   const [failCapFromCurrent, setFailCapFromCurrent] = useState(true);
   const [state, setState] = useState<{ running: boolean; done: number; total: number; error?: string }>({ running: false, done: 0, total: 0 });
-  const [results, setResults] = useState<{ key: string; items: { params: Params; result: CaseResult }[]; seconds: number } | null>(null);
+  const [results, setResults] = useState<{ key: string; items: { policy: string; params: Params; result: CaseResult }[]; seconds: number } | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   const spec: GridSpec = {
@@ -74,10 +91,13 @@ export function OptimizerTab() {
     urgentRisks: range(ur[0], ur[1], ur[2]).filter((v) => v >= 0 && v <= 1),
     budgets: parseList(budgets, true).filter((v) => v === null || v >= 0),
   };
-  const grid = useMemo(() => enumerateGrid(policy, spec, scenario.params), [policy, JSON.stringify(spec), scenario.params]); // eslint-disable-line react-hooks/exhaustive-deps
+  const grid = useMemo(
+    () => searchedPolicies.flatMap((pol) => enumerateGrid(pol, spec, paramsFor(pol, scenario.params)).map((params) => ({ policy: pol.name, params }))),
+    [searched.join(), JSON.stringify(spec), scenario.params], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const runs = grid.length * scenario.assumptions.replications;
-  const estSeconds = (runs * (policy.preventive_rule === "optimize" ? 3 : 1.6)) / 1000 / pool.size;
-  const lensKey = JSON.stringify([scenario.policy, scenario.model, scenario.assumptions, scenario.costs]);
+  const estSeconds = grid.reduce((a, g) => a + (g.policy.startsWith("optimized") ? 3 : 1.6), 0) * scenario.assumptions.replications / 1000 / pool.size;
+  const lensKey = JSON.stringify([searched, scenario.policy, scenario.model, scenario.assumptions, scenario.costs]);
 
   // Current configuration, always evaluated on the main thread for reference.
   const current = useMemo(() => {
@@ -94,10 +114,10 @@ export function OptimizerTab() {
     try {
       const mi = modelIndex(bundle, scenario.model);
       const out = await pool.runCases(
-        grid.map((p) => ({ config: scenarioConfig(scenario, p), policy, modelIndex: mi })),
+        grid.map((g) => ({ config: scenarioConfig(scenario, g.params), policy: findPolicy(bundle, g.policy), modelIndex: mi })),
         { signal: ctrl.signal, onProgress: (done, total) => setState({ running: true, done, total }) },
       );
-      setResults({ key: lensKey, items: grid.map((params, k) => ({ params, result: out[k] })), seconds: (performance.now() - t0) / 1000 });
+      setResults({ key: lensKey, items: grid.map((g, k) => ({ ...g, result: out[k] })), seconds: (performance.now() - t0) / 1000 });
       setState({ running: false, done: grid.length, total: grid.length });
     } catch (e) {
       setState({ running: false, done: 0, total: 0, error: e instanceof CancelledError ? "Cancelled." : String((e as Error).message) });
@@ -117,7 +137,7 @@ export function OptimizerTab() {
         (constraints.maxBays === null || x.params.slots <= constraints.maxBays) &&
         (constraints.maxWorstFailures === null || s.max_failures <= constraints.maxWorstFailures) &&
         (constraints.minActivePct === null || s.active_cycles_pct >= constraints.minActivePct);
-      return { index, params: x.params, result: x.result, feasible, frontier: mask[index] };
+      return { index, policy: x.policy, params: x.params, result: x.result, feasible, frontier: mask[index] };
     });
   }, [results, failCap, constraints]);
 
@@ -144,15 +164,17 @@ export function OptimizerTab() {
       if (value === null || finite.length < 2) return;
       if (value === Math.min(...finite) || value === Math.max(...finite)) edges.push(`${label} = ${value}`);
     };
+    const bu = useOf(best.policy);
     check("total bays", best.params.slots, spec.bays);
-    if (use.regularRisk) check("preventive threshold", best.params.regularRisk, spec.regularRisks);
-    if (use.urgentRisk) check("grounding threshold", best.params.urgentRisk, spec.urgentRisks);
-    if (use.budget) check("spend cap", best.params.budget, spec.budgets);
+    if (bu.regularRisk) check("preventive threshold", best.params.regularRisk, spec.regularRisks);
+    if (bu.urgentRisk) check("grounding threshold", best.params.urgentRisk, spec.urgentRisks);
+    if (bu.budget) check("spend cap", best.params.budget, spec.budgets);
   }
 
   const refine = () => {
     if (!best) return;
     const p = best.params;
+    const use = useOf(best.policy);
     setBays([Math.max(1, p.slots - 2), p.slots + 2, 1]);
     if (use.regularRisk) setRr([Math.max(0, +(p.regularRisk - 0.05).toFixed(3)), Math.min(1, +(p.regularRisk + 0.05).toFixed(3)), 0.01]);
     if (use.urgentRisk) setUr([Math.max(0, +(p.urgentRisk - 0.05).toFixed(3)), Math.min(1, +(p.urgentRisk + 0.05).toFixed(3)), 0.01]);
@@ -170,13 +192,14 @@ export function OptimizerTab() {
         help="optimizer.page"
         lead={
           <>
-            Holds the shop-floor model, prices and forecaster fixed and searches the shop-floor parameters by simulating every grid point in parallel web
-            workers. It never chooses the shop model or the forecaster.
+            Holds the service schedule, assumptions, prices and forecaster fixed and searches the shop-floor parameters, and, if you tick more than one,
+            the policy (preventive dispatch and bay reservation), by simulating every grid point in parallel web workers. It never changes the schedule,
+            the assumptions or the forecaster.
           </>
         }
       />
       <div className="flex flex-wrap gap-2">
-        <Badge>① {POLICY_LABELS[scenario.policy]}</Badge>
+        <Badge>① {SCHEDULE_LABELS[decompose(scenario.policy).schedule]} schedule</Badge>
         <Badge>② prices S{scenario.costs.service}/D{scenario.costs.downtime}/F{scenario.costs.failure}/I{scenario.costs.idle}/U{scenario.costs.setup}</Badge>
         <Badge color={MODEL_COLORS[scenario.model]}>④ {MODEL_SHORT[scenario.model]}</Badge>
         <Badge>{scenario.assumptions.replications} paired draws per configuration</Badge>
@@ -187,8 +210,28 @@ export function OptimizerTab() {
       </Caveat>
 
       <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(320px,1fr)_minmax(0,2fr)]">
-        <Card help="optimizer.space" title="③ Search space" subtitle="Only parameters used by this shop-floor model are searched.">
+        <Card help="optimizer.space" title="③ Search space" subtitle="Only parameters used by the searched policies are searched.">
           <div className="space-y-3">
+            <Field label="Policies (dispatch · reservation)" hint={`${SCHEDULE_LABELS[decompose(scenario.policy).schedule]} schedule`} group>
+              <div className="grid grid-cols-1 gap-1">
+                {candidates.map((n) => {
+                  const mine = n === scenario.policy;
+                  const { dispatch, reservation } = decompose(n);
+                  return (
+                    <label key={n} className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${searched.includes(n) ? "border-sky-300 bg-sky-50" : "border-slate-200"}`} title={`${DISPATCH_LABELS[dispatch]} · ${RESERVATION_SHORT[reservation]}`}>
+                      <input
+                        type="checkbox"
+                        checked={searched.includes(n)}
+                        disabled={mine}
+                        onChange={(e) => setExtra(e.target.checked ? [...extra, n] : extra.filter((x) => x !== n))}
+                      />
+                      <span className="min-w-0 truncate">{policyChoiceLabel(n)}</span>
+                      {mine && <span className="ml-auto text-[10px] text-slate-500">current</span>}
+                    </label>
+                  );
+                })}
+              </div>
+            </Field>
             <RangeInput label="Total bays" value={bays} onChange={setBays} step={1} />
             {use.regularSplit && (
               <Field label="Regular share of bays (%)" hint="mapped to whole bays, deduplicated">
@@ -253,7 +296,7 @@ export function OptimizerTab() {
           )}
           {stale && (
             <Caveat tone="danger" title="Stale results.">
-              The shop-floor model, prices, forecaster or assumptions changed since this search ran. Rerun — a frontier found under other prices or another lens does not carry over.
+              The searched policies, schedule, prices, forecaster or assumptions changed since this search ran. Rerun — a frontier found under other prices or another lens does not carry over.
             </Caveat>
           )}
           {results && !stale && current && (
@@ -265,16 +308,16 @@ export function OptimizerTab() {
                   subtitle={`${fmt.int(evaluated.length)} configurations in ${fmt.num(results.seconds, 1)} s · ${ranked.length} satisfy the constraints`}
                   actions={
                     <>
-                      <Button size="sm" variant="primary" onClick={() => { setParams(best.params); setTab("studio"); }}>
+                      <Button size="sm" variant="primary" onClick={() => { setScenario({ policy: best.policy }); setParams(best.params); setTab("studio"); }}>
                         Open in studio
                       </Button>
-                      <Button size="sm" onClick={() => { setParams(best.params); saveAs(`Optimized · ${POLICY_LABELS[scenario.policy]} · ${MODEL_SHORT[scenario.model]}`); }}>
+                      <Button size="sm" onClick={() => { setScenario({ policy: best.policy }); setParams(best.params); saveAs(`Optimized · ${POLICY_LABELS[best.policy]} · ${MODEL_SHORT[scenario.model]}`); }}>
                         Apply & save
                       </Button>
                     </>
                   }
                 >
-                  <ParamChanges policy={policy} from={scenario.params} to={best.params} />
+                  <ParamChanges fromPolicy={policy} toPolicy={findPolicy(bundle, best.policy)} from={scenario.params} to={best.params} />
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                     <Kpi label="Mean total cost" value={fmt.num(best.result.summary.total_cost, 0)} delta={best.result.summary.total_cost - current.summary.total_cost} deltaFormat={(d) => fmt.signed(d, 0)} versus="selected" accent={SERIES[0]} sub={`current ${fmt.num(current.summary.total_cost, 0)}`} />
                     <Kpi label="Mean failures" value={fmt.num(best.result.summary.failures, 2)} delta={best.result.summary.failures - current.summary.failures} versus="selected" accent={STATUS.critical} sub={`current ${fmt.num(current.summary.failures, 2)} · max ${best.result.summary.max_failures} in a draw`} />
@@ -322,15 +365,16 @@ export function OptimizerTab() {
               <Card help="optimizer.table" title="Best tested configurations" subtitle="Feasible only; click a row to apply it to the scenario.">
                 <DataTable
                   rows={ranked.slice(0, 25)}
-                  onRowClick={(e) => setParams(e.params)}
+                  onRowClick={(e) => (setScenario({ policy: e.policy }), setParams(e.params))}
                   highlight={(e) => e === best}
                   columns={[
                     { key: "rank", label: "#", value: (e) => ranked.indexOf(e) + 1, format: (v) => String(v) },
+                    ...(searched.length > 1 ? [{ key: "pol", label: "Policy", align: "left" as const, value: (e: Evaluated) => policyChoiceLabel(e.policy), format: (v: unknown) => String(v) }] : []),
                     { key: "bays", label: "Bays", value: (e) => e.params.slots, format: (v) => String(v) },
-                    ...(use.regularSplit ? [{ key: "reg", label: "Regular / reserved", value: (e: Evaluated) => e.params.regularSlots, format: (_: unknown, e: Evaluated) => `${e.params.regularSlots} / ${e.params.slots - e.params.regularSlots}` }] : []),
-                    ...(use.regularRisk ? [{ key: "rr", label: "Preventive ≥", value: (e: Evaluated) => e.params.regularRisk, format: (v: unknown) => fmt.prob(Number(v)) }] : []),
-                    ...(use.urgentRisk ? [{ key: "ur", label: "Ground ≥", value: (e: Evaluated) => e.params.urgentRisk, format: (v: unknown) => fmt.prob(Number(v)) }] : []),
-                    ...(use.budget ? [{ key: "bud", label: "Spend cap", value: (e: Evaluated) => e.params.budget ?? Infinity, format: (v: unknown) => (v === Infinity ? "∞" : String(v)) }] : []),
+                    ...(use.regularSplit ? [{ key: "reg", label: "Regular / reserved", value: (e: Evaluated) => e.params.regularSlots, format: (_: unknown, e: Evaluated) => (useOf(e.policy).regularSplit ? `${e.params.regularSlots} / ${e.params.slots - e.params.regularSlots}` : "—") }] : []),
+                    ...(use.regularRisk ? [{ key: "rr", label: "Preventive ≥", value: (e: Evaluated) => e.params.regularRisk, format: (v: unknown, e: Evaluated) => (useOf(e.policy).regularRisk ? fmt.prob(Number(v)) : "—") }] : []),
+                    ...(use.urgentRisk ? [{ key: "ur", label: "Ground ≥", value: (e: Evaluated) => e.params.urgentRisk, format: (v: unknown, e: Evaluated) => (useOf(e.policy).urgentRisk ? fmt.prob(Number(v)) : "—") }] : []),
+                    ...(use.budget ? [{ key: "bud", label: "Spend cap", value: (e: Evaluated) => e.params.budget ?? Infinity, format: (v: unknown, e: Evaluated) => (!useOf(e.policy).budget ? "—" : v === Infinity ? "∞" : String(v)) }] : []),
                     { key: "cost", label: "Mean cost", value: (e) => e.result.summary.total_cost, heat: "lower" },
                     { key: "fail", label: "Mean failures", value: (e) => e.result.summary.failures, heat: "lower" },
                     { key: "worst", label: "Max failures", value: (e) => e.result.summary.max_failures, format: (v) => String(v) },
@@ -359,15 +403,25 @@ function OptionalNumber({ label, value, onChange, step }: { label: string; value
   );
 }
 
-/** Each parameter the policy uses, selected → optimized. */
-function ParamChanges({ policy, from, to }: { policy: Policy; from: Params; to: Params }) {
-  const use = applicableParams(policy);
+/** The policy and each parameter either policy uses, selected → optimized. */
+function ParamChanges({ fromPolicy, toPolicy, from, to }: { fromPolicy: Policy; toPolicy: Policy; from: Params; to: Params }) {
+  const ua = applicableParams(fromPolicy);
+  const ub = applicableParams(toPolicy);
   const pct = (v: number) => `${(100 * v).toFixed(0)}%`;
-  const rows: { label: string; a: string; b: string }[] = [{ label: "Total bays", a: String(from.slots), b: String(to.slots) }];
-  if (use.regularSplit) rows.push({ label: "Regular / reserved bays", a: `${from.regularSlots} / ${from.slots - from.regularSlots}`, b: `${to.regularSlots} / ${to.slots - to.regularSlots}` });
-  if (use.regularRisk) rows.push({ label: "Preventive threshold (risk ≥)", a: pct(from.regularRisk), b: pct(to.regularRisk) });
-  if (use.urgentRisk) rows.push({ label: "Grounding threshold (risk ≥)", a: pct(from.urgentRisk), b: pct(to.urgentRisk) });
-  if (use.budget) rows.push({ label: "Preventive spend cap / dispatch", a: from.budget === null ? "unlimited" : String(from.budget), b: to.budget === null ? "unlimited" : String(to.budget) });
+  const a = decompose(fromPolicy.name);
+  const b = decompose(toPolicy.name);
+  const rows: { label: string; a: string; b: string }[] = [
+    { label: "Preventive dispatch", a: DISPATCH_LABELS[a.dispatch], b: DISPATCH_LABELS[b.dispatch] },
+    { label: "Bay reservation", a: RESERVATION_SHORT[a.reservation], b: RESERVATION_SHORT[b.reservation] },
+    { label: "Total bays", a: String(from.slots), b: String(to.slots) },
+  ];
+  const opt = (use: boolean, v: string) => (use ? v : "—");
+  if (ua.regularSplit || ub.regularSplit)
+    rows.push({ label: "Regular / reserved bays", a: opt(ua.regularSplit, `${from.regularSlots} / ${from.slots - from.regularSlots}`), b: opt(ub.regularSplit, `${to.regularSlots} / ${to.slots - to.regularSlots}`) });
+  if (ua.regularRisk || ub.regularRisk) rows.push({ label: "Preventive threshold (risk ≥)", a: opt(ua.regularRisk, pct(from.regularRisk)), b: opt(ub.regularRisk, pct(to.regularRisk)) });
+  if (ua.urgentRisk || ub.urgentRisk) rows.push({ label: "Grounding threshold (risk ≥)", a: opt(ua.urgentRisk, pct(from.urgentRisk)), b: opt(ub.urgentRisk, pct(to.urgentRisk)) });
+  const cap = (v: number | null) => (v === null ? "unlimited" : String(v));
+  if (ua.budget || ub.budget) rows.push({ label: "Preventive spend cap / dispatch", a: opt(ua.budget, cap(from.budget)), b: opt(ub.budget, cap(to.budget)) });
   const changed = rows.filter((r) => r.a !== r.b).length;
   return (
     <div className="mb-4">
