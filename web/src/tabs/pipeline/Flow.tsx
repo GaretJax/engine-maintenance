@@ -1,5 +1,5 @@
 /**
- * The pipeline as a flow diagram: four phases (data preparation, modeling,
+ * The pipeline as a flow diagram: five phases (data preparation, modeling,
  * decision, analysis, results) on a numbered spine, stages joined by labelled arrows,
  * and a small live graphic in every stage.
  */
@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from "react";
 import { HelpButton } from "../../help/HelpUI";
 import type { TabId } from "../../state/store";
 
-export type StageId = "raw" | "split" | "features" | "model" | "calibration" | "replay" | "cost" | "results";
+export type StageId = "raw" | "split" | "features" | "model" | "calibration" | "replay" | "cost";
 
 export interface FlowStage {
   id: StageId;
@@ -26,6 +26,10 @@ interface Phase {
   band: string;
   stages: StageId[];
   explore: [TabId, string][];
+  /** Show the "go deeper" links to the Business pages after the stages. */
+  deeper?: boolean;
+  /** Help topic of a phase without stages (its body is passed in by the page). */
+  help?: string;
 }
 
 const PHASES: Phase[] = [
@@ -66,21 +70,23 @@ const PHASES: Phase[] = [
     n: 4,
     title: "Analysis",
     live: true,
-    blurb: "Every cycle is priced: maintenance, downtime, failures and idle bays.",
+    blurb: "Every cycle is priced. Compare and optimize the policy, parameters and forecaster inside your shop-floor model.",
     color: "#c2410c",
     band: "#fffaf5",
     stages: ["cost"],
-    explore: [["optimizer", "Optimizer"]],
+    explore: [],
+    deeper: true,
   },
   {
     n: 5,
     title: "Results",
     live: true,
-    blurb: "The bottom line against a baseline. Compare and optimize the policy, parameters and forecaster within your shop-floor model.",
+    blurb: "The bottom line against a baseline: total cost, fleet availability and failures.",
     color: "#be123c",
     band: "#fff6f7",
-    stages: ["results"],
+    stages: [],
     explore: [],
+    help: "pipeline.results",
   },
 ];
 
@@ -97,8 +103,11 @@ export function PipelineFlow({
   selected,
   onSelect,
   go,
+  results,
 }: {
   stages: FlowStage[];
+  /** Body of the Results phase. */
+  results: ReactNode;
   /** What flows out of each stage (label on the arrow after it). */
   edges: Partial<Record<StageId, string>>;
   selected: StageId;
@@ -111,6 +120,7 @@ export function PipelineFlow({
       {PHASES.map((ph, pi) => {
         const last = pi === PHASES.length - 1;
         const exit = ph.stages[ph.stages.length - 1];
+        const empty = ph.stages.length === 0;
         return (
           <section key={ph.n} aria-label={`Phase ${ph.n}: ${ph.title}`}>
             <div className="relative grid gap-3 rounded-2xl border border-slate-200 p-3 md:grid-cols-[170px_minmax(0,1fr)] md:p-4" style={{ background: ph.band }}>
@@ -121,6 +131,7 @@ export function PipelineFlow({
                     {ph.n}
                   </span>
                   <h3 className="text-sm font-semibold text-slate-900">{ph.title}</h3>
+                  {ph.help && <HelpButton topic={ph.help} />}
                 </div>
                 <div className="min-w-0 md:mt-2 md:pl-9">
                   <span
@@ -142,7 +153,10 @@ export function PipelineFlow({
                 </div>
               </div>
 
-              {/* Stages joined by arrows. */}
+              {/* Stages joined by arrows, or the phase's own body. */}
+              {empty ? (
+                <div className="min-w-0">{results}</div>
+              ) : (
               <div className="flex min-w-0 flex-col md:flex-row md:items-stretch">
                 {ph.stages.map((id, i) => (
                   <Fragment key={id}>
@@ -150,7 +164,7 @@ export function PipelineFlow({
                     <StageNode stage={byId[id]} index={`${ph.n}.${i + 1}`} color={ph.color} active={selected === id} onSelect={onSelect} />
                   </Fragment>
                 ))}
-                {last && (
+                {ph.deeper && (
                   <>
                     <Arrow label="go deeper" color={ph.color} />
                     <div className="grid min-w-0 flex-[1.4] grid-cols-2 gap-2">
@@ -174,6 +188,7 @@ export function PipelineFlow({
                   </>
                 )}
               </div>
+              )}
             </div>
             {!last && <PhaseConnector label={edges[exit]} from={ph.color} to={PHASES[pi + 1].color} />}
           </section>

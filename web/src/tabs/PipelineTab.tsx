@@ -61,7 +61,7 @@ export function PipelineTab() {
   const riskMetrics = useTable<RiskMetricRow>("validation_risk_metrics");
   const calibration = useJson<Calibration>("tables/risk_calibration.json");
   const models = useJson<ModelsJson>("models.json");
-  const [stage, setStage] = useState<StageId>("results");
+  const [stage, setStage] = useState<StageId>("cost");
   const [baseId, setBaseId] = useState<string>("ref:run_to_failure");
 
   const spec = useMemo(() => (errors.length ? null : scenarioCase(bundle, scenario)), [bundle, scenario, errors.length]);
@@ -91,7 +91,6 @@ export function PipelineTab() {
   const brier = riskMetrics?.find((r) => r.subset === "All" && r.model === scenario.model)?.brier;
   const s = result?.summary;
   const bs = baseResult?.summary;
-  const reduction = s && bs && bs.total_cost > 0 ? 100 * (1 - s.total_cost / bs.total_cost) : null;
 
   const mColor = MODEL_COLORS[scenario.model];
   const trainEngines = inventory ? inventory.reduce((a, r) => a + r.train_engines, 0) : null;
@@ -168,7 +167,6 @@ export function PipelineTab() {
         ].map((p) => ({ ...p, text: s.total_cost > 0 ? fmt.pct((100 * p.value) / s.total_cost, 0) : "" }))}
       />
     ),
-    results: s && bs && <ResultBars s={s} b={bs} />,
   };
   const edges: Partial<Record<StageId, string>> = {
     raw: trainEngines ? `${trainEngines} engine histories` : "engine histories",
@@ -230,13 +228,6 @@ export function PipelineTab() {
       caption: s ? `mean per run · ${fmt.num(s.failures, 2)} failures · ${fmt.pct(s.downtime_pct, 1)} downtime` : "invalid scenario",
       tone: STATUS.critical,
     },
-    {
-      id: "results",
-      title: "Results",
-      value: reduction === null ? "—" : `${reduction >= 0 ? "−" : "+"}${fmt.num(Math.abs(reduction), 0)}% cost`,
-      caption: s && bs && base ? `vs ${base.label.toLowerCase()} · availability ${fmt.pct(s.active_cycles_pct, 1)} · ${fmt.num(s.failures, 1)} failures` : "invalid scenario",
-      tone: "#c2410c",
-    },
   ];
 
   const go = (t: TabId) => () => setTab(t);
@@ -255,7 +246,9 @@ export function PipelineTab() {
         }
       />
 
-      <PipelineFlow stages={stages.map((st) => ({ ...st, glyph: glyph[st.id] }))} edges={edges} selected={stage} onSelect={setStage} go={(t) => setTab(t)} />
+      <PipelineFlow stages={stages.map((st) => ({ ...st, glyph: glyph[st.id] }))} edges={edges} selected={stage} onSelect={setStage} go={(t) => setTab(t)}
+        results={s ? <ResultsPanel s={s} bs={bs ?? null} bases={bases} base={base} onBase={setBaseId} /> : <Caveat tone="danger">The scenario is invalid.</Caveat>}
+      />
 
       {errors.length > 0 && (
         <Caveat tone="danger" title="The scenario is invalid.">
@@ -305,9 +298,6 @@ export function PipelineTab() {
             </div>
           </div>
         )}
-        {stage === "results" && s && (
-          <ResultsPanel s={s} bs={bs ?? null} bases={bases} base={base} onBase={setBaseId} />
-        )}
       </Card>
 
     </div>
@@ -323,7 +313,6 @@ function StageLink({ stage, go }: { stage: StageId; go: (t: TabId) => () => void
     calibration: ["forecasts", "Forecast explorer"],
     replay: ["studio", "Scenario studio"],
     cost: ["optimizer", "Optimize parameters"],
-    results: ["dashboard", "All KPIs on the Dashboard"],
   };
   const [tab, label] = map[stage];
   return (
@@ -629,37 +618,6 @@ function CostWaterfall({ summary }: { summary: Record<string, number> }) {
 
 type Summary = CaseResult["summary"];
 
-/** Three diverging bars for the results stage: cost, availability and failures against the baseline. */
-function ResultBars({ s, b }: { s: Summary; b: Summary }) {
-  const rows = [
-    { label: "cost", d: b.total_cost > 0 ? (100 * (s.total_cost - b.total_cost)) / b.total_cost : 0, good: s.total_cost <= b.total_cost, text: (v: number) => `${fmt.signed(v, 0)}%` },
-    { label: "availability", d: s.active_cycles_pct - b.active_cycles_pct, good: s.active_cycles_pct >= b.active_cycles_pct, text: (v: number) => `${fmt.signed(v, 1)} pp` },
-    { label: "failures", d: s.failures - b.failures, good: s.failures <= b.failures, text: (v: number) => fmt.signed(v, 1) },
-  ];
-  const max = Math.max(...rows.map((r) => Math.abs(r.d)), 1e-9);
-  return (
-    <span className="block space-y-0.5">
-      {rows.map((r) => (
-        <span key={r.label} className="grid grid-cols-[64px_1fr_44px] items-center gap-1 text-[10px] text-slate-500">
-          <span>{r.label}</span>
-          <span className="relative h-2 rounded-sm bg-slate-100">
-            <span className="absolute inset-y-0 left-1/2 w-px bg-slate-300" />
-            <span
-              className="absolute inset-y-0 rounded-sm"
-              style={{
-                background: Math.abs(r.d) < 1e-9 ? NEUTRAL : r.good ? STATUS.good : STATUS.critical,
-                width: `${(50 * Math.abs(r.d)) / max}%`,
-                ...(r.d < 0 ? { right: "50%" } : { left: "50%" }),
-              }}
-            />
-          </span>
-          <span className="text-right tabular-nums text-slate-700">{r.text(r.d)}</span>
-        </span>
-      ))}
-    </span>
-  );
-}
-
 function ResultsPanel({
   s,
   bs,
@@ -674,9 +632,9 @@ function ResultsPanel({
   onBase: (id: string) => void;
 }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-slate-600">Compared with</span>
+        <span className="text-xs font-medium text-slate-700">Compared with</span>
         <Segmented
           size="sm"
           value={base?.id ?? ""}
@@ -684,7 +642,7 @@ function ResultsPanel({
           options={bases.map((o) => ({ value: o.id, label: o.label, title: o.description }))}
         />
       </div>
-      {base && <p className="-mt-2 text-xs text-slate-500">{base.description} Same aircraft, prices and paired duration draws.</p>}
+      {base && <p className="-mt-2 text-[11.5px] leading-snug text-slate-500">{base.description} Same aircraft, prices and paired duration draws.</p>}
       {bs ? (
         <>
           <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0 sm:grid-cols-3">
