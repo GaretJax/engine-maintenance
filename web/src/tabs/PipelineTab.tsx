@@ -1,19 +1,17 @@
 /**
  * Pipeline overview: raw data → engine split → features → forecaster →
  * calibration → fleet replay → results against a baseline, with live
- * numbers for the working scenario. Each stage opens a detail panel.
+ * numbers for the working scenario.
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { type BaselineOption, baselineOptions, scenarioCase } from "../analysis/scenario";
-import { FleetHeatmap } from "../charts/shopfloor";
-import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
-import { Button, Card, Caveat, Kpi, PageHeader, Segmented, Spinner } from "../components/ui";
+import { Caveat, Kpi, PageHeader, Segmented } from "../components/ui";
 import { useData, useJson, useTable } from "../data/DataContext";
 import { FeatureDots, MiniArea, MiniBars, MiniCurve, PipelineFlow, Segments, type FlowStage, type StageId } from "./pipeline/Flow";
 import { type CaseResult, runCase, runDetailed } from "../sim/run";
-import { type TabId, useSimple, useStore } from "../state/store";
-import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, SUBSET_COLORS, fmt } from "../theme";
+import { useSimple, useStore } from "../state/store";
+import { MODEL_COLORS, NEUTRAL, POLICY_LABELS, SERIES, STATUS, SUBSET_COLORS, fmt } from "../theme";
 
 
 interface SubsetRow {
@@ -48,7 +46,6 @@ interface Calibration {
 }
 type ModelsJson = Record<string, Record<string, { features: string[]; importance_kind?: string; importance?: number[]; params: Record<string, unknown> }>>;
 
-const PARTITION_LABEL: Record<string, string> = { fit: "Model fitting", calibration: "Calibration", validation: "Validation replay" };
 const PARTITION_COLOR: Record<string, string> = { fit: SERIES[0], calibration: SERIES[3], validation: SERIES[2] };
 
 export function PipelineTab() {
@@ -62,7 +59,6 @@ export function PipelineTab() {
   const riskMetrics = useTable<RiskMetricRow>("validation_risk_metrics");
   const calibration = useJson<Calibration>("tables/risk_calibration.json");
   const models = useJson<ModelsJson>("models.json");
-  const [stage, setStage] = useState<StageId>("replay");
   const [baseId, setBaseId] = useState<string>("ref:run_to_failure");
 
   const spec = useMemo(() => (errors.length ? null : scenarioCase(bundle, scenario)), [bundle, scenario, errors.length]);
@@ -232,7 +228,6 @@ export function PipelineTab() {
     for (const st of stages) if (plain[st.id] !== undefined) st.caption = plain[st.id];
   }
 
-  const go = (t: TabId) => () => setTab(t);
 
   return (
     <div className="space-y-4">
@@ -242,14 +237,14 @@ export function PipelineTab() {
         plain={
           <>
             How sensor readings become maintenance decisions. A model predicts which engines will fail soon, the workshop services the riskiest ones
-            first, and the result is compared with simpler rules. Click a step to see more below.
+            first, and the result is compared with simpler rules. The ? on each step explains it.
           </>
         }
         lead={
           <>
             How the working scenario is produced: frozen forecasters score the validation engines, a calibrated {m.risk_horizon}-cycle failure
             probability drives the dispatch rules of <b>{POLICY_LABELS[scenario.policy]}</b>, the replay prices every cycle, and the result is set against a
-            baseline. Numbers follow the working scenario, which you edit on the Business pages; click a stage for its details below.
+            baseline. Numbers follow the working scenario, which you edit on the Business pages; the ? on each stage explains it.
           </>
         }
       >
@@ -272,320 +267,21 @@ export function PipelineTab() {
         </label>
       </PageHeader>
 
-      <PipelineFlow stages={stages.map((st) => ({ ...st, glyph: glyph[st.id] }))} edges={edges} selected={stage} onSelect={setStage} go={(t) => setTab(t)}
-        results={s ? <ResultsPanel s={s} bs={bs ?? null} bases={bases} base={base} onBase={setBaseId} /> : <Caveat tone="danger">The scenario is invalid.</Caveat>}
-      />
-
       {errors.length > 0 && (
         <Caveat tone="danger" title="The scenario is invalid.">
           {errors.join(" ")}
         </Caveat>
       )}
 
-      <Card
-        title={stages.find((x) => x.id === stage)!.title}
-        help={`pipeline.${stage}`}
-        actions={
-          <StageLink stage={stage} go={go} />
-        }
-      >
-        {stage === "raw" && (inventory ? <RawPanel rows={inventory} /> : <Spinner label="Loading inventory" />)}
-        {stage === "split" && (splits ? <SplitPanel rows={splits} /> : <Spinner label="Loading split" />)}
-        {stage === "features" &&
-          (scenario.model === "age_risk" ? (
-            <p className="text-sm text-slate-600">
-              The age-only forecaster uses nothing but the engine's age in cycles: the naive benchmark every sensor model must beat.
-            </p>
-          ) : models ? (
-            <FeaturesPanel models={models} rul={modelMeta.rul} model={scenario.model} />
-          ) : (
-            <Spinner label="Loading model metadata" />
-          ))}
-        {stage === "model" && (riskMetrics ? <ModelPanel rows={riskMetrics} selected={scenario.model} /> : <Spinner label="Loading metrics" />)}
-        {stage === "calibration" && (calibration ? <CalibrationPanel cal={calibration} selected={modelMeta.rul} /> : <Spinner label="Loading calibration" />)}
-        {stage === "replay" && detail && (
-          <>
-            <p className="mb-2 text-xs text-slate-600">
-              The {m.engine_count} validation engines enter the replay at their observed age and fail at their recorded end of life unless serviced
-              first. Below: fleet state per engine over the first duration draw, sorted by failure time.
-            </p>
-            <FleetHeatmap run={detail} engines={bundle.engines} cycles={scenario.assumptions.cycles} mode="state" tick={0} modelKey={scenario.model} />
-          </>
-        )}
-      </Card>
-
+      <PipelineFlow
+        stages={stages.map((st) => ({ ...st, glyph: glyph[st.id] }))}
+        edges={edges}
+        go={(t) => setTab(t)}
+        results={s ? <ResultsPanel s={s} bs={bs ?? null} bases={bases} base={base} onBase={setBaseId} /> : <Caveat tone="danger">The scenario is invalid.</Caveat>}
+      />
     </div>
   );
 }
-
-function StageLink({ stage, go }: { stage: StageId; go: (t: TabId) => () => void }) {
-  const map: Record<StageId, [TabId, string]> = {
-    raw: ["data", "Explore the data"],
-    split: ["data", "Explore the data"],
-    features: ["models", "Model details"],
-    model: ["models", "Compare forecasters"],
-    calibration: ["forecasts", "Forecast explorer"],
-    replay: ["studio", "Scenario studio"],
-  };
-  const [tab, label] = map[stage];
-  return (
-    <Button size="sm" variant="ghost" onClick={go(tab)}>
-      {label} →
-    </Button>
-  );
-}
-
-function RawPanel({ rows }: { rows: SubsetRow[] }) {
-  const option = useMemo<EChartsOption>(
-    () => ({
-      grid: { left: 56, right: 16, top: 30, bottom: 28 },
-      legend: { top: 0 },
-      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-      xAxis: { type: "category", data: rows.map((r) => r.subset) },
-      yAxis: { type: "value", name: "Engines" },
-      series: [
-        { name: "Training (run to failure)", type: "bar", data: rows.map((r) => r.train_engines), itemStyle: { color: SERIES[0], borderRadius: [4, 4, 0, 0] } },
-        { name: "Test (censored)", type: "bar", data: rows.map((r) => r.test_engines), itemStyle: { color: NEUTRAL, borderRadius: [4, 4, 0, 0] } },
-      ],
-    }),
-    [rows],
-  );
-  return (
-    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <EChart option={option} height={240} />
-      <table className="w-full self-start text-xs">
-        <thead>
-          <tr className="border-b border-slate-200 text-slate-500">
-            <th className="py-1 text-left font-medium">Subset</th>
-            <th className="text-right font-medium">Conditions</th>
-            <th className="text-right font-medium">Fault modes</th>
-            <th className="text-right font-medium">Train cycles</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.subset} className="border-b border-slate-100">
-              <td className="py-1 font-semibold" style={{ color: SUBSET_COLORS[r.subset] }}>
-                {r.subset}
-              </td>
-              <td className="text-right tabular-nums">{r.operating_conditions}</td>
-              <td className="text-right">{r.fault_modes}</td>
-              <td className="text-right tabular-nums">{fmt.int(r.train_cycles)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="text-xs text-slate-500 lg:col-span-2">
-        NASA C-MAPSS turbofan simulations: each engine runs from an unknown initial wear to failure. Only the training files have known failure times,
-        so every split below comes from them.
-      </p>
-    </div>
-  );
-}
-
-function SplitPanel({ rows }: { rows: SplitRow[] }) {
-  const option = useMemo<EChartsOption>(() => {
-    const subsets = [...new Set(rows.map((r) => r.subset))];
-    const parts = ["fit", "calibration", "validation"];
-    const links = subsets.flatMap((s) =>
-      parts.map((p) => ({ source: s, target: PARTITION_LABEL[p], value: rows.filter((r) => r.subset === s && r.partition === p).length })),
-    );
-    return {
-      tooltip: { trigger: "item" },
-      series: [
-        {
-          type: "sankey",
-          left: 8,
-          right: 140,
-          top: 8,
-          bottom: 8,
-          nodeWidth: 12,
-          nodeGap: 10,
-          label: { fontSize: 11, color: "#333", formatter: (p: { name: string; value: number }) => `${p.name}  ${p.value}` },
-          lineStyle: { color: "gradient", opacity: 0.35 },
-          data: [
-            ...subsets.map((s) => ({ name: s, itemStyle: { color: SUBSET_COLORS[s] } })),
-            ...parts.map((p) => ({ name: PARTITION_LABEL[p], itemStyle: { color: PARTITION_COLOR[p] } })),
-          ],
-          links: links.filter((l) => l.value > 0),
-        },
-      ],
-    } as EChartsOption;
-  }, [rows]);
-  return (
-    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <EChart option={option} height={260} />
-      <div className="space-y-2 text-xs text-slate-600">
-        <p>
-          Engines, not rows, are split, so no engine's history leaks between fitting and evaluation. Each subset keeps its share in every partition.
-        </p>
-        <ul className="space-y-1">
-          <li>
-            <b style={{ color: PARTITION_COLOR.fit }}>Model fitting</b>: trains and cross-validates the RUL forecasters.
-          </li>
-          <li>
-            <b style={{ color: PARTITION_COLOR.calibration }}>Calibration</b>: maps each forecast to a failure probability.
-          </li>
-          <li>
-            <b style={{ color: PARTITION_COLOR.validation }}>Validation replay</b>: the fleet the shop floor is simulated on. It was also used to choose
-            the snapshot's settings, so it is not a clean test set.
-          </li>
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-function FeaturesPanel({ models, rul, model }: { models: ModelsJson; rul: string; model: string }) {
-  const subsets = Object.keys(models[rul] ?? {});
-  const [subset, setSubset] = useState(subsets[0]);
-  const entry = models[rul]?.[subset];
-  const option = useMemo<EChartsOption | null>(() => {
-    if (!entry?.importance) return null;
-    const pairs = entry.features.map((f, i) => [f, entry.importance![i]] as const).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 12).reverse();
-    return {
-      grid: { left: 130, right: 30, top: 8, bottom: 24 },
-      tooltip: { trigger: "item" },
-      xAxis: { type: "value" },
-      yAxis: { type: "category", data: pairs.map((p) => p[0]) },
-      series: [
-        {
-          type: "bar",
-          data: pairs.map((p) => ({ value: +p[1].toFixed(4), itemStyle: { color: p[1] < 0 ? SERIES[1] : MODEL_COLORS[model], borderRadius: 3 } })),
-        },
-      ],
-    } as EChartsOption;
-  }, [entry, model]);
-  if (!entry) return null;
-  return (
-    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <div>
-        <div className="mb-2 flex flex-wrap gap-1">
-          {subsets.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSubset(s)}
-              className={`rounded-full border px-2 py-0.5 text-xs ${s === subset ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600"}`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-        {option ? (
-          <EChart option={option} height={300} />
-        ) : (
-          <p className="text-sm text-slate-500">This model type does not expose per-feature importances.</p>
-        )}
-      </div>
-      <div className="space-y-2 text-xs text-slate-600">
-        <p>
-          <b>{entry.features.length} features</b> per subset: age, operating settings, 21 sensors and their short rolling means.
-          {entry.importance_kind === "standardized_coefficient"
-            ? " Bars are standardized ridge coefficients (sign shows direction)."
-            : entry.importance_kind === "impurity"
-              ? " Bars are impurity importances, which favour high-cardinality features."
-              : ""}
-        </p>
-        <div className="rounded-md bg-slate-50 p-2 font-mono text-[11px] leading-relaxed text-slate-700">
-          {Object.entries(entry.params).map(([k, v]) => (
-            <div key={k}>
-              {k} = {JSON.stringify(v)}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ModelPanel({ rows, selected }: { rows: RiskMetricRow[]; selected: string }) {
-  const all = rows.filter((r) => r.subset === "All").sort((a, b) => a.brier - b.brier);
-  const option = useMemo<EChartsOption>(
-    () => ({
-      grid: { left: 110, right: 50, top: 8, bottom: 24 },
-      tooltip: { trigger: "item" },
-      xAxis: { type: "value", name: "Brier (lower is better)", nameLocation: "middle", nameGap: 22 },
-      yAxis: { type: "category", inverse: true, data: all.map((r) => MODEL_SHORT[r.model] ?? r.model) },
-      series: [
-        {
-          type: "bar",
-          data: all.map((r) => ({
-            value: +r.brier.toFixed(4),
-            itemStyle: { color: MODEL_COLORS[r.model], opacity: r.model === selected ? 1 : 0.45, borderRadius: [0, 4, 4, 0] },
-          })),
-          label: { show: true, position: "right", fontSize: 11, formatter: (p: { value: number }) => p.value.toFixed(3) },
-        },
-      ],
-    }) as EChartsOption,
-    [all, selected],
-  );
-  const r = all.find((x) => x.model === selected);
-  return (
-    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <EChart option={option} height={240} />
-      <div className="space-y-2 text-xs text-slate-600">
-        <p>
-          Each forecaster predicts remaining useful life; after calibration it is scored on whether the engine fails within the risk horizon, on one
-          inspection per validation engine.
-        </p>
-        {r && (
-          <p>
-            <b>{MODEL_SHORT[selected]}</b>: mean predicted risk {fmt.prob(r.mean_probability, 1)} vs observed {fmt.prob(r.observed_rate, 1)} on{" "}
-            {r.inspections} inspections ({r.events} events).
-          </p>
-        )}
-        <p className="text-slate-500">With so few events, Brier differences between the tree models are within noise.</p>
-      </div>
-    </div>
-  );
-}
-
-function CalibrationPanel({ cal, selected }: { cal: Calibration; selected: string }) {
-  const option = useMemo<EChartsOption>(() => {
-    const xs = Array.from({ length: 61 }, (_, i) => i * 5);
-    const curve = (k: string) => {
-      const c = cal.curves[k];
-      return xs.map((x) => {
-        const z = c.intercept + c.slope * ((x - c.center) / c.scale);
-        return [x, 1 / (1 + Math.exp(-z))];
-      });
-    };
-    return {
-      grid: { left: 52, right: 16, top: 30, bottom: 40 },
-      legend: { top: 0, type: "scroll" },
-      tooltip: { trigger: "axis", valueFormatter: (v) => fmt.prob(Number(v), 1) },
-      xAxis: { type: "value", name: "Forecast remaining life (cycles)", nameLocation: "middle", nameGap: 26, max: 300 },
-      yAxis: { type: "value", max: 1, axisLabel: { formatter: (v: number) => `${Math.round(v * 100)}%` } },
-      series: Object.keys(cal.curves).map((k) => {
-        const risk = k.replace(/_rul$/, "_risk");
-        return {
-          name: MODEL_SHORT[risk] ?? k,
-          type: "line",
-          showSymbol: false,
-          data: curve(k),
-          lineStyle: { width: k === selected ? 3 : 1.5, opacity: k === selected ? 1 : 0.5 },
-          itemStyle: { color: MODEL_COLORS[risk] },
-          z: k === selected ? 5 : 1,
-        };
-      }),
-    } as EChartsOption;
-  }, [cal, selected]);
-  return (
-    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <EChart option={option} height={260} />
-      <div className="space-y-2 text-xs text-slate-600">
-        <p>
-          A one-variable logistic regression, fitted on the calibration engines ({cal.inspections} inspections, {cal.events} failures within{" "}
-          {cal.horizon} cycles), turns each forecast into the probability of failing within the next {cal.horizon} cycles.
-        </p>
-        <p>The shop floor only ever sees this probability: thresholds and the optimized dispatch rank engines by it.</p>
-        <p className="text-slate-500">Steeper curves separate risky and safe engines more sharply.</p>
-      </div>
-    </div>
-  );
-}
-
 
 type Summary = CaseResult["summary"];
 

@@ -129,16 +129,24 @@ export function OptimizerTab() {
 
   const evaluated = useMemo<Evaluated[]>(() => {
     if (!results) return [];
-    const mask = paretoMask(results.items.map((x) => [x.params.slots, x.result.summary.failures, x.result.summary.total_cost]));
-    return results.items.map((x, index) => {
-      const s = x.result.summary;
-      const feasible =
-        (failCap === null || s.failures <= failCap + 1e-9) &&
-        (constraints.maxBays === null || x.params.slots <= constraints.maxBays) &&
-        (constraints.maxWorstFailures === null || s.max_failures <= constraints.maxWorstFailures) &&
-        (constraints.minActivePct === null || s.active_cycles_pct >= constraints.minActivePct);
-      return { index, policy: x.policy, params: x.params, result: x.result, feasible, frontier: mask[index] };
-    });
+    const feasibleOf = (s: CaseResult["summary"], slots: number) =>
+      (failCap === null || s.failures <= failCap + 1e-9) &&
+      (constraints.maxBays === null || slots <= constraints.maxBays) &&
+      (constraints.maxWorstFailures === null || s.max_failures <= constraints.maxWorstFailures) &&
+      (constraints.minActivePct === null || s.active_cycles_pct >= constraints.minActivePct);
+    const feasible = results.items.map((x) => feasibleOf(x.result.summary, x.params.slots));
+    // Frontier on what the chart shows: lowest mean cost for each level of mean failures, among the feasible configurations.
+    const idx = results.items.map((_, i) => i).filter((i) => feasible[i]);
+    const mask = paretoMask(idx.map((i) => [results.items[i].result.summary.failures, results.items[i].result.summary.total_cost]));
+    const frontier = new Set(idx.filter((_, k) => mask[k]));
+    return results.items.map((x, index) => ({
+      index,
+      policy: x.policy,
+      params: x.params,
+      result: x.result,
+      feasible: feasible[index],
+      frontier: frontier.has(index),
+    }));
   }, [results, failCap, constraints]);
 
   const ranked = useMemo(
@@ -355,7 +363,7 @@ export function OptimizerTab() {
                 </Caveat>
               )}
               <div className="grid gap-4 [&>*]:min-w-0 2xl:grid-cols-2">
-                <Card help="optimizer.frontier" title="Cost vs failures" subtitle="Every tested configuration. Pareto frontier on (bays, mean failures, mean cost) within this lens.">
+                <Card help="optimizer.frontier" title="Cost vs failures" subtitle="Every tested configuration. The frontier is the lowest mean cost for each level of mean failures among configurations that meet your limits; Best is the cheapest of them.">
                   <FrontierScatter evaluated={evaluated} best={best} current={current} currentParams={scenario.params} />
                 </Card>
                 <Card help="optimizer.capacity" title="Cost of capacity" subtitle="Lowest feasible mean cost and its failures for each total bay count.">
@@ -478,6 +486,7 @@ function FrontierScatter({ evaluated, best, current, currentParams }: { evaluate
         trigger: "item",
         formatter: (p: unknown) => {
           const q = p as { seriesName: string; value: number[] };
+          if (!Array.isArray(q.value) || q.value.length < 4) return "";
           if (q.seriesName === "Current") return `<b>Current configuration</b><br/>cost ${fmt.num(q.value[1], 1)} · failures ${fmt.num(q.value[0], 2)}`;
           return tip(evaluated[q.value[3]]);
         },
@@ -487,9 +496,25 @@ function FrontierScatter({ evaluated, best, current, currentParams }: { evaluate
       series: [
         { name: "Infeasible", type: "scatter", symbolSize: size, itemStyle: { color: NEUTRAL, opacity: 0.5 }, data: evaluated.filter((e) => !e.feasible).map(pt) },
         { name: "Feasible", type: "scatter", symbolSize: size, itemStyle: { color: "#9dc8f7", opacity: 0.8 }, data: evaluated.filter((e) => e.feasible && !e.frontier).map(pt) },
-        { name: "Frontier", type: "scatter", symbolSize: size, itemStyle: { color: SERIES[0], borderColor: "#fff", borderWidth: 1 }, data: evaluated.filter((e) => e.frontier).map(pt) },
+        {
+          name: "Frontier",
+          type: "line",
+          step: "end",
+          silent: true,
+          symbol: "none",
+          lineStyle: { color: SERIES[0], width: 1.5 },
+          data: evaluated
+            .filter((e) => e.frontier)
+            .map((e) => [e.result.summary.failures, e.result.summary.total_cost])
+            .sort((a, b) => a[0] - b[0]),
+          z: 3,
+        },
+        { name: "Frontier", type: "scatter", symbolSize: size, itemStyle: { color: SERIES[0], borderColor: "#fff", borderWidth: 1 }, data: evaluated.filter((e) => e.frontier).map(pt), z: 4 },
         { name: "Current", type: "scatter", symbol: "diamond", symbolSize: 14, itemStyle: { color: SERIES[1], borderColor: "#fff", borderWidth: 2 }, data: [[current.summary.failures, current.summary.total_cost, currentParams.slots, -1]] },
-        ...(best ? [{ name: "Best", type: "scatter" as const, symbol: "pin", symbolSize: 26, itemStyle: { color: STATUS.good }, data: [pt(best)] }] : []),
+        // A ringed dot centred on the point: a pin marker is drawn centred too, so its head would float above the value.
+        ...(best
+          ? [{ name: "Best", type: "scatter" as const, symbol: "circle", symbolSize: 16, z: 6, itemStyle: { color: STATUS.good, borderColor: "#fff", borderWidth: 3, shadowBlur: 0 }, data: [pt(best)] }]
+          : []),
       ],
     } as EChartsOption;
   }, [evaluated, best, current, currentParams]);

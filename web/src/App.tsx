@@ -29,8 +29,8 @@ interface TabDef {
 
 /** The index: how forecasts become decisions and costs. Sits above both sections. */
 const HOME: TabDef[] = [
-  { id: "pipeline", label: "Pipeline overview", icon: "◎", sidebar: false, render: () => <PipelineTab /> },
   { id: "project", label: "Project & data set", icon: "◇", sidebar: false, render: () => <ProjectTab /> },
+  { id: "pipeline", label: "Pipeline overview", icon: "◎", sidebar: false, render: () => <PipelineTab /> },
 ];
 const BUSINESS: TabDef[] = [
   { id: "dashboard", label: "Dashboard", icon: "▣", sidebar: true, render: () => <DashboardTab /> },

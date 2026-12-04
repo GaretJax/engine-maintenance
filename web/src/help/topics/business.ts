@@ -11,7 +11,7 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     source: ["Offline: the CLI snapshot exported by `engine-maintenance export-web`. Live: the in-browser replay."],
     read: [
       "Arrows name what flows from one stage to the next; the label between phases is what crosses the boundary (features into the models, probabilities into the replay, events into the cost).",
-      "Click a stage to open its detail panel below. Each stage shows a small live graphic; the links in each phase open the tab that explores it.",
+      "Each stage shows a small live graphic and a ? that explains it; the links in each phase open the tab that explores it.",
     ],
     caveats: ["The data are simulated C-MAPSS engines and the prices are illustrative; read costs as relative, not as real money."],
     related: ["concept.replay", "concept.risk", "concept.lens"],
@@ -535,9 +535,11 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     area: "Optimizer",
     summary: "Every tested configuration by mean failures and mean cost; point size grows with total bays.",
     method: [
-      "The Pareto frontier keeps configurations that no other beats on all three of total bays, mean failures and mean cost at once.",
+      "The frontier is drawn on the two axes of the chart: among the configurations that meet your limits, it keeps those that no other matches on both mean failures and mean cost while beating it on one. The step line reads as *the lowest mean cost you can reach with at most this many failures*.",
+      "**Best** is the cheapest configuration that meets your limits (ties: fewer bays, then fewer failures). It is always the lowest point of the frontier; the other frontier points trade a higher cost for fewer failures.",
+      "Total bays are not part of this frontier; the *Cost of capacity* chart shows that trade-off.",
     ],
-    read: ["Grey points break a constraint. ◆ is your current configuration, the pin the selected best."],
+    read: ["Grey points break a constraint and never sit on the frontier. Light-blue points are feasible but beaten on both axes. ◆ is your current configuration, the large green dot the selected best."],
     caveats: ["The frontier is specific to these prices and this shop-floor model; recompute it when either changes."],
     related: ["optimizer.capacity"],
   },

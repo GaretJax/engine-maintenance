@@ -111,8 +111,6 @@ const NEXT_STEPS: { tab: TabId; title: string; text: string; plain?: string }[] 
 export function PipelineFlow({
   stages,
   edges,
-  selected,
-  onSelect,
   go,
   results,
 }: {
@@ -121,8 +119,6 @@ export function PipelineFlow({
   results: ReactNode;
   /** What flows out of each stage (label on the arrow after it). */
   edges: Partial<Record<StageId, string>>;
-  selected: StageId;
-  onSelect: (s: StageId) => void;
   go: (t: TabId) => void;
 }) {
   const byId = Object.fromEntries(stages.map((s) => [s.id, s])) as Record<StageId, FlowStage>;
@@ -179,7 +175,7 @@ export function PipelineFlow({
                   {ph.stages.map((id, i) => (
                     <Fragment key={id}>
                       {i > 0 && <Arrow label={edges[ph.stages[i - 1]]} color={ph.color} />}
-                      <StageNode stage={byId[id]} index={`${ph.n}.${i + 1}`} color={ph.color} active={selected === id} onSelect={onSelect} />
+                      <StageNode stage={byId[id]} index={`${ph.n}.${i + 1}`} />
                     </Fragment>
                   ))}
                 </div>
@@ -211,17 +207,9 @@ function DeeperLink({ n, go, simple }: { n: (typeof NEXT_STEPS)[number]; go: (t:
   );
 }
 
-function StageNode({ stage, index, color, active, onSelect }: { stage: FlowStage; index: string; color: string; active: boolean; onSelect: (s: StageId) => void }) {
+function StageNode({ stage, index }: { stage: FlowStage; index: string }) {
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(stage.id)}
-      aria-pressed={active}
-      className={`relative flex min-w-0 flex-1 flex-col rounded-xl border bg-white px-3 pb-2.5 pt-2.5 text-left shadow-sm transition ${
-        active ? "shadow-md" : "border-slate-200 hover:border-slate-400"
-      }`}
-      style={active ? { borderColor: color, boxShadow: `0 0 0 3px ${color}22` } : undefined}
-    >
+    <div className="relative flex min-w-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white px-3 pb-2.5 pt-2.5 text-left shadow-sm">
       <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
         <span className="tabular-nums text-slate-400">{index}</span>
         <span className="truncate">{stage.title}</span>
@@ -230,10 +218,7 @@ function StageNode({ stage, index, color, active, onSelect }: { stage: FlowStage
       <span className="mt-1 text-lg font-semibold leading-tight tabular-nums text-slate-900">{stage.value}</span>
       <span className="mt-0.5 text-[11px] leading-snug text-slate-500">{stage.caption}</span>
       {stage.glyph && <span className="mt-2 block">{stage.glyph}</span>}
-      {active && (
-        <span className="absolute -bottom-px left-1/2 hidden h-1 w-10 -translate-x-1/2 rounded-t md:block" style={{ background: color }} aria-hidden />
-      )}
-    </button>
+    </div>
   );
 }
 
