@@ -139,6 +139,7 @@ export function LibraryTab() {
         title="My scenarios"
         help="library.page"
         lead="Named scenarios are stored in this browser only (localStorage) and survive reloads. Export them to move them to another machine or share them."
+        plain="Plans you saved. They are kept in this browser only; export them to share or to use on another computer."
       >
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => fileRef.current?.click()}>⇪ Import…</Button>

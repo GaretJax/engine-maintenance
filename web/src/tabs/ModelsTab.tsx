@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { Card, Caveat, DataTable, PageHeader, Segmented } from "../components/ui";
 import { useJson, useTable } from "../data/DataContext";
-import { useStore } from "../state/store";
+import { useSimple, useStore } from "../state/store";
 import { HelpButton } from "../help/HelpUI";
 import { DIVERGING, SEQUENTIAL, TEXT, fmt } from "../theme";
 import { ForecasterComparison } from "../components/ForecasterComparison";
@@ -52,7 +52,10 @@ interface WindowRow {
 
 export function ModelsTab() {
   const params = useStore((st) => st.scenario.params);
-  const view = useStore((st) => st.modelView);
+  const simple = useSimple();
+  // The simple view has no comparison overview: it opens on the first model.
+  const stored = useStore((st) => st.modelView);
+  const view = simple && stored === "overview" ? RUL_KEYS[0] : stored;
   const setView = useStore((st) => st.setModelView);
   return (
     <div className="space-y-5">
@@ -60,15 +63,16 @@ export function ModelsTab() {
         title="Forecast models"
         help="models.page"
         lead="Six frozen forecasters predict remaining useful life (point RUL, in cycles). Each is then calibrated into a probability of failure within 30 cycles. Point accuracy and probability quality are different questions — they are labelled separately throughout."
+        plain="Six models predict how many flights each engine has left before it fails. Pick one to see how it works and how accurate it is."
       />
-      <ModelNav view={view} setView={setView} />
+      <ModelNav view={view} setView={setView} simple={simple} />
       {view === "overview" ? <Overview regular={params.regularRisk} urgent={params.urgentRisk} /> : <ModelDetail key={view} k={view} />}
     </div>
   );
 }
 
 /** Overview first, then one entry per model; sticky so switching never needs a scroll back up. */
-function ModelNav({ view, setView }: { view: "overview" | RulKey; setView: (v: "overview" | RulKey) => void }) {
+function ModelNav({ view, setView, simple }: { view: "overview" | RulKey; setView: (v: "overview" | RulKey) => void; simple: boolean }) {
   const item = (v: "overview" | RulKey, label: string, color?: string) => (
     <button
       key={v}
@@ -89,8 +93,8 @@ function ModelNav({ view, setView }: { view: "overview" | RulKey; setView: (v: "
   );
   return (
     <nav role="tablist" aria-label="Forecast model sections" className="sticky top-0 z-20 -mx-1 flex gap-1.5 overflow-x-auto bg-slate-50/95 px-1 py-2 backdrop-blur">
-      {item("overview", "Comparison")}
-      <span aria-hidden className="mx-1 self-center text-slate-300">|</span>
+      {!simple && item("overview", "Comparison")}
+      {!simple && <span aria-hidden className="mx-1 self-center text-slate-300">|</span>}
       {RUL_KEYS.map((k) => item(k, modelShort(k), modelColor(k)))}
     </nav>
   );

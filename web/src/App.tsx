@@ -5,7 +5,7 @@ import { HelpDrawer } from "./help/HelpUI";
 import { useHelp } from "./help/store";
 import { Spinner } from "./components/ui";
 import { DataProvider, useData } from "./data/DataContext";
-import { type TabId, useStore } from "./state/store";
+import { type TabId, tabVisible, useStore } from "./state/store";
 import { CaveatsTab } from "./tabs/CaveatsTab";
 import { DashboardTab } from "./tabs/DashboardTab";
 import { DataTab } from "./tabs/DataTab";
@@ -50,7 +50,7 @@ const ALL = [...HOME, ...BUSINESS, ...SCIENCE];
 
 function Shell() {
   const { bundle } = useData();
-  const { ready, init, tab, setTab } = useStore();
+  const { ready, init, tab, setTab, simple, setSimple } = useStore();
   const [navOpen, setNavOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const helpOpen = useHelp((s) => s.topic !== null);
@@ -62,13 +62,19 @@ function Shell() {
     if (ALL.some((t) => t.id === fromHash)) setTab(fromHash);
   }, [bundle, init, ready, setTab]);
 
+  // A hidden page (simple view, or an old link) falls back to the Dashboard.
+  useEffect(() => {
+    if (ready && !tabVisible(tab, simple)) setTab("dashboard");
+  }, [ready, tab, simple, setTab]);
+
   if (!ready) return <Loading />;
-  const current = ALL.find((t) => t.id === tab) ?? ALL[0];
+  const visibleTab = tabVisible(tab, simple) ? tab : "dashboard";
+  const current = ALL.find((t) => t.id === visibleTab) ?? ALL[0];
 
   const navGroup = (title: string, items: TabDef[]) => (
     <div className="mb-4">
       {title && <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{title}</div>}
-      {items.map((t) => (
+      {items.filter((t) => tabVisible(t.id, simple)).map((t) => (
         <button
           key={t.id}
           type="button"
@@ -77,7 +83,7 @@ function Shell() {
             setNavOpen(false);
           }}
           className={`flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm ${
-            tab === t.id ? "bg-slate-800 font-medium text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+            visibleTab === t.id ? "bg-slate-800 font-medium text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
           }`}
         >
           <span className="w-4 text-center opacity-70">{t.icon}</span>
@@ -94,9 +100,32 @@ function Shell() {
           navOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="mb-5 px-3 pt-1">
+        <div className="mb-4 px-3 pt-1">
           <div className="text-sm font-semibold text-white">Engine Maintenance</div>
           <div className="text-[11px] text-slate-400">Forecast → decision → cost</div>
+        </div>
+        <div className="mb-4 px-3">
+          <div role="radiogroup" aria-label="View" className="flex rounded-md bg-slate-800 p-0.5 text-[12px]">
+            {([
+              [true, "Simple", "Fewer settings and charts, plain wording"],
+              [false, "Full", "Every setting, chart and page"],
+            ] as const).map(([v, label, title]) => (
+              <button
+                key={label}
+                type="button"
+                role="radio"
+                aria-checked={simple === v}
+                title={title}
+                onClick={() => setSimple(v)}
+                className={`flex-1 rounded px-2 py-1 font-medium transition ${simple === v ? "bg-white text-slate-900" : "text-slate-300 hover:text-white"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 text-[10px] leading-snug text-slate-500">
+            {simple ? "Simple view: advanced settings and pages are hidden." : "Full view: every setting and page."}
+          </div>
         </div>
         {navGroup("", HOME)}
         {navGroup("Business", BUSINESS)}

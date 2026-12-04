@@ -20,14 +20,15 @@ export function ForecastsTab() {
         title="Forecast explorer"
         help="forecasts.page"
         lead="What each frozen model said about each replay engine, cycle by cycle, from its causal sensor prefix. Actual remaining life is shown only as hindsight to judge the forecasts — it is never available to a dispatch decision."
+        plain="What each model predicted for each test engine, flight by flight, next to what really happened. The real outcome is shown only to judge the models; the workshop never sees it in advance."
       />
-      <Section title="One engine through the replay" help="forecasts.trajectories" lead="Elapsed replay cycle 0 = the saved validation inspection. Forecasts stop when the untreated engine fails.">
+      <Section title="One engine through the replay" help="forecasts.trajectories" lead="Elapsed replay cycle 0 = the saved validation inspection. Forecasts stop when the untreated engine fails." plain="Pick an engine to follow its predictions from the start of the simulation until it fails.">
         <EngineTrajectories regular={s.regular_risk} urgent={s.urgent_risk} horizon={s.cycles} />
       </Section>
-      <Section title="Accuracy at the 132 validation inspections" lead="Point RUL forecasts at cycle 0 of the replay, against the actual remaining life of each engine.">
+      <Section title="Accuracy at the 132 validation inspections" lead="Point RUL forecasts at cycle 0 of the replay, against the actual remaining life of each engine." plain="At the start of the simulation: the flights each engine was predicted to have left, against the flights it really had.">
         <InspectionScatter />
       </Section>
-      <Section title="Fleet view" lead="All 132 replay engines at once, sorted by when they would fail without maintenance (hindsight ordering for display only).">
+      <Section title="Fleet view" lead="All 132 replay engines at once, sorted by when they would fail without maintenance (hindsight ordering for display only)." plain="All 132 test engines at once, sorted by when they would fail if never serviced.">
         <FleetHeatmap horizon={s.cycles} regular={s.regular_risk} urgent={s.urgent_risk} />
       </Section>
     </div>

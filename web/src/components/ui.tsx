@@ -1,6 +1,7 @@
 /** Small, dependency-free UI primitives used across tabs. */
 import { useState, type ReactNode } from "react";
 import { HelpButton } from "../help/HelpUI";
+import { useSimple } from "../state/store";
 import { fmt } from "../theme";
 
 export function Card({
@@ -11,9 +12,12 @@ export function Card({
   className = "",
   pad = true,
   help,
+  plain,
 }: {
   title?: ReactNode;
   subtitle?: ReactNode;
+  /** Subtitle in plain words for the simple view (falls back to subtitle). */
+  plain?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -21,6 +25,8 @@ export function Card({
   /** Help topic id; shows a "?" next to the title. */
   help?: string;
 }) {
+  const simple = useSimple();
+  if (simple && plain !== undefined) subtitle = plain;
   return (
     <section className={`rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
       {(title || actions || help) && (
@@ -42,7 +48,22 @@ export function Card({
   );
 }
 
-export function PageHeader({ title, lead, children, help }: { title: string; lead?: ReactNode; children?: ReactNode; help?: string }) {
+export function PageHeader({
+  title,
+  lead,
+  plain,
+  children,
+  help,
+}: {
+  title: string;
+  lead?: ReactNode;
+  /** Lead in plain words for the simple view (falls back to lead). */
+  plain?: ReactNode;
+  children?: ReactNode;
+  help?: string;
+}) {
+  const simple = useSimple();
+  if (simple && plain !== undefined) lead = plain;
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>

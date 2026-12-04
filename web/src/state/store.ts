@@ -64,6 +64,9 @@ interface State {
   /** Forecast models tab: the comparison overview or one model's section (not persisted). */
   modelView: "overview" | RulKey;
   replication: number;
+  /** Simple view: hides advanced parameters, charts and pages, and uses plainer wording. */
+  simple: boolean;
+  setSimple: (v: boolean) => void;
   init: (defaults: Scenario) => void;
   setScenario: (patch: Partial<Scenario>) => void;
   setAssumptions: (patch: Partial<Assumptions>) => void;
@@ -121,6 +124,10 @@ export const scheduleOf = (policy: string) => (policy.startsWith("batch") ? "bat
 export const lensKey = (s: Scenario) =>
   JSON.stringify([scheduleOf(s.policy), s.assumptions, s.costs]);
 
+/** Pages that the simple view leaves out. */
+export const HIDDEN_IN_SIMPLE: TabId[] = ["landscape", "optimizer", "snapshot", "caveats"];
+export const tabVisible = (tab: TabId, simple: boolean) => !simple || !HIDDEN_IN_SIMPLE.includes(tab);
+
 export const sameLens = (a: Scenario, b: Scenario) => lensKey(a) === lensKey(b);
 
 export const useStore = create<State>()(
@@ -135,6 +142,12 @@ export const useStore = create<State>()(
       tab: "pipeline",
       modelView: "overview",
       replication: 1,
+      simple: false,
+      setSimple: (simple) => {
+        set({ simple });
+        const s = get();
+        if (simple && !tabVisible(s.tab, true)) s.setTab("dashboard");
+      },
       init: (defaults) =>
         set((s) => ({
           ready: true,
@@ -228,7 +241,11 @@ export const useStore = create<State>()(
         scenario: s.scenario,
         activeSavedId: s.activeSavedId,
         baseline: s.baseline,
+        simple: s.simple,
       }),
     },
   ),
 );
+
+/** True in the simple view. */
+export const useSimple = () => useStore((s) => s.simple);

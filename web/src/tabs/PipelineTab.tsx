@@ -1,19 +1,19 @@
 /**
  * Pipeline overview: raw data → engine split → features → forecaster →
- * calibration → fleet replay → cost → results against a baseline, with live
+ * calibration → fleet replay → results against a baseline, with live
  * numbers for the working scenario. Each stage opens a detail panel.
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { type BaselineOption, baselineOptions, scenarioCase } from "../analysis/scenario";
-import { FleetHeatmap, OutcomeSankey } from "../charts/shopfloor";
+import { FleetHeatmap } from "../charts/shopfloor";
 import { EChart, type EChartsOption } from "../components/EChart";
 import { useScenarioErrors } from "../components/Sidebar";
 import { Button, Card, Caveat, Kpi, PageHeader, Segmented, Spinner } from "../components/ui";
 import { useData, useJson, useTable } from "../data/DataContext";
 import { FeatureDots, MiniArea, MiniBars, MiniCurve, PipelineFlow, Segments, type FlowStage, type StageId } from "./pipeline/Flow";
 import { type CaseResult, runCase, runDetailed } from "../sim/run";
-import { type TabId, useStore } from "../state/store";
-import { JOB_COLORS, MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, SUBSET_COLORS, fmt } from "../theme";
+import { type TabId, useSimple, useStore } from "../state/store";
+import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, SUBSET_COLORS, fmt } from "../theme";
 
 
 interface SubsetRow {
@@ -53,7 +53,8 @@ const PARTITION_COLOR: Record<string, string> = { fit: SERIES[0], calibration: S
 
 export function PipelineTab() {
   const { bundle } = useData();
-  const { scenario, saved, setTab } = useStore();
+  const { scenario, saved, setTab, setScenario } = useStore();
+  const simple = useSimple();
   const errors = useScenarioErrors();
   const m = bundle.manifest;
   const inventory = useTable<SubsetRow>("subset_inventory");
@@ -61,7 +62,7 @@ export function PipelineTab() {
   const riskMetrics = useTable<RiskMetricRow>("validation_risk_metrics");
   const calibration = useJson<Calibration>("tables/risk_calibration.json");
   const models = useJson<ModelsJson>("models.json");
-  const [stage, setStage] = useState<StageId>("cost");
+  const [stage, setStage] = useState<StageId>("replay");
   const [baseId, setBaseId] = useState<string>("ref:run_to_failure");
 
   const spec = useMemo(() => (errors.length ? null : scenarioCase(bundle, scenario)), [bundle, scenario, errors.length]);
@@ -137,7 +138,7 @@ export function PipelineTab() {
         <MiniBars
           items={m.models.map((x) => ({ label: x.label, value: riskMetrics.find((r) => r.subset === "All" && r.model === x.risk)?.brier ?? 0, color: MODEL_COLORS[x.risk], active: x.risk === scenario.model }))}
         />
-        <span className="mt-0.5 block text-[10px] text-slate-500">Brier of the six forecasters · lower is better</span>
+        <span className="mt-0.5 block text-[10px] text-slate-500">{simple ? "error score of the six models · lower is better" : "Brier of the six forecasters · lower is better"}</span>
       </span>
     ),
     calibration: curve && (
@@ -148,24 +149,14 @@ export function PipelineTab() {
           refs={[scenario.params.regularRisk, scenario.params.urgentRisk]}
           color={mColor}
         />
-        <span className="mt-0.5 block text-[10px] text-slate-500">RUL 0 → 200 cycles · dashed: your thresholds</span>
+        <span className="mt-0.5 block text-[10px] text-slate-500">{simple ? "0 → 200 flights left · dashed: your risk levels" : "RUL 0 → 200 cycles · dashed: your thresholds"}</span>
       </span>
     ),
     replay: downSeries.length > 0 && (
       <span className="block">
         <MiniArea values={downSeries} max={Math.max(...downSeries)} color="#0f766e" />
-        <span className="mt-0.5 block text-[10px] text-slate-500">aircraft down per cycle (peak {Math.max(...downSeries)}), draw 1</span>
+        <span className="mt-0.5 block text-[10px] text-slate-500">{simple ? `aircraft on the ground per flight (at most ${Math.max(...downSeries)})` : `aircraft down per cycle (peak ${Math.max(...downSeries)}), draw 1`}</span>
       </span>
-    ),
-    cost: s && (
-      <Segments
-        parts={[
-          { label: "maintenance", value: s.maintenance_cost, color: SERIES[0] },
-          { label: "downtime", value: s.downtime_cost, color: STATUS.serious },
-          { label: "failures", value: s.failure_cost, color: STATUS.critical },
-          { label: "idle", value: s.idle_bay_cost, color: NEUTRAL },
-        ].map((p) => ({ ...p, text: s.total_cost > 0 ? fmt.pct((100 * p.value) / s.total_cost, 0) : "" }))}
-      />
     ),
   };
   const edges: Partial<Record<StageId, string>> = {
@@ -175,8 +166,14 @@ export function PipelineTab() {
     model: "RUL forecast (cycles)",
     calibration: `P(fail within ${m.risk_horizon} cycles) for every engine and cycle`,
     replay: "jobs, failures and waiting time per cycle",
-    cost: "mean cost and KPIs per run",
   };
+  if (simple) {
+    edges.split = "engines to learn from";
+    edges.features = "sensor readings per flight";
+    edges.model = "predicted flights left";
+    edges.calibration = `chance of failing within ${m.risk_horizon} flights`;
+    edges.replay = "jobs, failures and waiting per flight";
+  }
 
   const stages: (Omit<FlowStage, "glyph"> & { tone: string })[] = [
     {
@@ -221,14 +218,19 @@ export function PipelineTab() {
       caption: `engines × cycles · ${scenario.assumptions.replications} paired duration draws`,
       tone: SERIES[2],
     },
-    {
-      id: "cost",
-      title: "Cost",
-      value: s ? fmt.int(s.total_cost) : "—",
-      caption: s ? `mean per run · ${fmt.num(s.failures, 2)} failures · ${fmt.pct(s.downtime_pct, 1)} downtime` : "invalid scenario",
-      tone: STATUS.critical,
-    },
   ];
+
+  if (simple) {
+    const plain: Partial<Record<StageId, ReactNode>> = {
+      raw: inventory ? `simulated engines run until they failed, in ${inventory.length} groups` : "loading",
+      split: "engines to learn from / to tune / to test on; no engine is used twice",
+      features: scenario.model === "age_risk" ? "only the engine's age" : "operating settings and sensor readings",
+      model: "predicts how many flights each engine has left",
+      calibration: `turns the prediction into a chance of failing within ${m.risk_horizon} flights`,
+      replay: `test engines × flights, replayed ${scenario.assumptions.replications} times with different job lengths`,
+    };
+    for (const st of stages) if (plain[st.id] !== undefined) st.caption = plain[st.id];
+  }
 
   const go = (t: TabId) => () => setTab(t);
 
@@ -237,6 +239,12 @@ export function PipelineTab() {
       <PageHeader
         title="From sensor data to shop-floor cost"
         help="pipeline.page"
+        plain={
+          <>
+            How sensor readings become maintenance decisions. A model predicts which engines will fail soon, the workshop services the riskiest ones
+            first, and the result is compared with simpler rules. Click a step to see more below.
+          </>
+        }
         lead={
           <>
             How the working scenario is produced: frozen forecasters score the validation engines, a calibrated {m.risk_horizon}-cycle failure
@@ -244,7 +252,25 @@ export function PipelineTab() {
             baseline. Numbers follow the working scenario, which you edit on the Business pages; click a stage for its details below.
           </>
         }
-      />
+      >
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          Forecaster
+          <span className="relative inline-flex items-center">
+            <span aria-hidden className="pointer-events-none absolute left-2.5 h-2.5 w-2.5 rounded-full" style={{ background: MODEL_COLORS[scenario.model] }} />
+            <select
+              value={scenario.model}
+              onChange={(e) => setScenario({ model: e.target.value })}
+              className="rounded-md border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-sm font-medium text-slate-900 shadow-sm"
+            >
+              {m.models.map((x) => (
+                <option key={x.risk} value={x.risk}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        </label>
+      </PageHeader>
 
       <PipelineFlow stages={stages.map((st) => ({ ...st, glyph: glyph[st.id] }))} edges={edges} selected={stage} onSelect={setStage} go={(t) => setTab(t)}
         results={s ? <ResultsPanel s={s} bs={bs ?? null} bases={bases} base={base} onBase={setBaseId} /> : <Caveat tone="danger">The scenario is invalid.</Caveat>}
@@ -286,18 +312,6 @@ export function PipelineTab() {
             <FleetHeatmap run={detail} engines={bundle.engines} cycles={scenario.assumptions.cycles} mode="state" tick={0} modelKey={scenario.model} />
           </>
         )}
-        {stage === "cost" && detail && result && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div>
-              <h4 className="mb-1 text-xs font-semibold text-slate-700">Where the {m.engine_count} engines end up (first draw)</h4>
-              <OutcomeSankey run={detail} n={m.engine_count} cycles={scenario.assumptions.cycles} />
-            </div>
-            <div>
-              <h4 className="mb-1 text-xs font-semibold text-slate-700">Mean cost per run, by driver</h4>
-              <CostWaterfall summary={result.summary} />
-            </div>
-          </div>
-        )}
       </Card>
 
     </div>
@@ -312,7 +326,6 @@ function StageLink({ stage, go }: { stage: StageId; go: (t: TabId) => () => void
     model: ["models", "Compare forecasters"],
     calibration: ["forecasts", "Forecast explorer"],
     replay: ["studio", "Scenario studio"],
-    cost: ["optimizer", "Optimize parameters"],
   };
   const [tab, label] = map[stage];
   return (
@@ -573,48 +586,6 @@ function CalibrationPanel({ cal, selected }: { cal: Calibration; selected: strin
   );
 }
 
-function CostWaterfall({ summary }: { summary: Record<string, number> }) {
-  const parts = [
-    { key: "maintenance_cost", label: "Maintenance", color: JOB_COLORS.preventive ?? SERIES[0] },
-    { key: "downtime_cost", label: "Downtime", color: SERIES[3] },
-    { key: "failure_cost", label: "Failures", color: STATUS.critical },
-    { key: "idle_bay_cost", label: "Idle bays", color: NEUTRAL },
-  ];
-  const option = useMemo<EChartsOption>(() => {
-    let acc = 0;
-    const base: number[] = [];
-    const vals: number[] = [];
-    for (const p of parts) {
-      base.push(acc);
-      vals.push(summary[p.key]);
-      acc += summary[p.key];
-    }
-    return {
-      grid: { left: 56, right: 16, top: 16, bottom: 28 },
-      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, formatter: (ps: unknown) => {
-        const p = (ps as { name: string; value: number; seriesName: string }[]).find((x) => x.seriesName === "value");
-        return p ? `${p.name}: ${fmt.num(p.value, 1)}` : "";
-      } },
-      xAxis: { type: "category", data: [...parts.map((p) => p.label), "Total"] },
-      yAxis: { type: "value" },
-      series: [
-        { name: "base", type: "bar", stack: "w", silent: true, itemStyle: { color: "transparent" }, data: [...base, 0] },
-        {
-          name: "value",
-          type: "bar",
-          stack: "w",
-          barWidth: "55%",
-          label: { show: true, position: "top", fontSize: 11, formatter: (p: { value: number }) => fmt.int(p.value) },
-          data: [
-            ...parts.map((p, i) => ({ value: +vals[i].toFixed(1), itemStyle: { color: p.color, borderRadius: 3 } })),
-            { value: +acc.toFixed(1), itemStyle: { color: "#1f2937", borderRadius: 3 } },
-          ],
-        },
-      ],
-    } as EChartsOption;
-  }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <EChart option={option} height={260} />;
-}
 
 type Summary = CaseResult["summary"];
 

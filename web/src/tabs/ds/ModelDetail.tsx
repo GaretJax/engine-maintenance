@@ -4,13 +4,13 @@ import { EChart, type EChartsOption } from "../../components/EChart";
 import { Card, Caveat, Kpi, Segmented } from "../../components/ui";
 import { HelpButton } from "../../help/HelpUI";
 import { HELP } from "../../help";
-import { useStore } from "../../state/store";
+import { useSimple, useStore } from "../../state/store";
 import { useJson, useTable } from "../../data/DataContext";
 import { TEXT, fmt, rulToRisk } from "../../theme";
 import { Reliability, type ReliabilityRow } from "./Calibration";
 import { BoostedGrid, NeuralCandidates, NeuralLoss, TunedForestGrid } from "./HyperGrids";
 import { AgeCurve, HyperparamTable, Importances } from "./ModelParts";
-import { MODEL_PROFILES, SHARED_SENSOR_FACTS } from "./modelProfiles";
+import { MODEL_PROFILES, SHARED_SENSOR_FACTS, PLAIN_PROFILES } from "./modelProfiles";
 import {
   Loading,
   RUL_KEYS,
@@ -75,6 +75,22 @@ export function ModelDetail({ k }: { k: RulKey }) {
   const sensor = k !== "age_rul";
   const s = useStore((st) => st.scenario.params);
   const topic = `models.model.${k}`;
+  const simple = useSimple();
+  if (simple)
+    return (
+      <div className="space-y-4">
+        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: modelColor(k) }} />
+          <h2 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
+            {modelShort(k)}
+            {HELP[topic] && <HelpButton topic={topic} />}
+          </h2>
+          <p className="mt-1.5 max-w-3xl text-sm text-slate-700">{PLAIN_PROFILES[k]}</p>
+        </div>
+        <ModelKpis k={k} />
+        <PredVsActual k={k} />
+      </div>
+    );
   return (
     <div className="space-y-4">
       <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
@@ -125,6 +141,7 @@ export function ModelDetail({ k }: { k: RulKey }) {
 
 function ModelKpis({ k }: { k: RulKey }) {
   const sc = useModelScores();
+  const simple = useSimple();
   if (!sc) return <Loading height={96} />;
   const metrics: { m: Metric; unit: string; digits: number; help: string }[] = [
     { m: "mae", unit: "cycles", digits: 1, help: "models.scorecard" },
@@ -133,9 +150,10 @@ function ModelKpis({ k }: { k: RulKey }) {
     { m: "brier", unit: "", digits: 4, help: "models.brier" },
   ];
   const isAge = k === "age_rul";
+  const shown = simple ? metrics.filter((x) => x.m === "mae" || x.m === "brier") : metrics;
   return (
-    <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2 xl:grid-cols-4">
-      {metrics.map(({ m, unit, digits, help }) => {
+    <div className={`grid gap-3 [&>*]:min-w-0 sm:grid-cols-2 ${simple ? "" : "xl:grid-cols-4"}`}>
+      {shown.map(({ m, unit, digits, help }) => {
         const v = sc.value(k, "All", m) ?? NaN;
         const age = sc.value("age_rul", "All", m) ?? NaN;
         const r = sc.rank(k, "All", m);
@@ -144,9 +162,9 @@ function ModelKpis({ k }: { k: RulKey }) {
           <Kpi
             key={m}
             help={help}
-            label={`${METRIC_LABEL[m]}${m === "brier" ? " (30-cycle risk)" : " (point RUL)"}`}
+            label={simple ? (m === "mae" ? "Average error" : "Risk score (lower is better)") : `${METRIC_LABEL[m]}${m === "brier" ? " (30-cycle risk)" : " (point RUL)"}`}
             value={show(v)}
-            unit={unit}
+            unit={simple && unit === "cycles" ? "flights" : unit}
             accent={modelColor(k)}
             delta={isAge ? null : m === "bias" ? Math.abs(v) - Math.abs(age) : v - age}
             deltaFormat={(d) => fmt.signed(d, digits)}
@@ -155,7 +173,9 @@ function ModelKpis({ k }: { k: RulKey }) {
             sub={
               <span>
                 Rank <b className="text-slate-800">{r}</b> of {RUL_KEYS.length}
-                {m === "brier" && sc.prevalence !== undefined && <> · event-rate baseline {sc.prevalence.toFixed(4)}</>}
+                {simple && m === "mae" && <> · how far off the predicted flights left are, on average</>}
+                {simple && m === "brier" && <> · how well it spots engines about to fail</>}
+                {!simple && m === "brier" && sc.prevalence !== undefined && <> · event-rate baseline {sc.prevalence.toFixed(4)}</>}
                 {isAge && <> · reference model</>}
               </span>
             }
@@ -240,6 +260,7 @@ function RankStrip({ k }: { k: RulKey }) {
 }
 
 function PredVsActual({ k }: { k: RulKey }) {
+  const simple = useSimple();
   const rows = useTable<ValRow>("validation_risks");
   const view = useMemo(() => {
     if (!rows) return null;
@@ -291,8 +312,9 @@ function PredVsActual({ k }: { k: RulKey }) {
   }, [rows, k]);
   return (
     <Card
-      title="Forecast vs actual on validation"
+      title={simple ? "Predicted vs real flights left" : "Forecast vs actual on validation"}
       subtitle="Each dot is one validation inspection. On the dashed line the forecast is exact; above it the model over-predicts remaining life (optimistic)."
+      plain="Each dot is one test engine: the flights it was predicted to have left against the flights it really had. Dots on the dashed line are exact; dots above it were too optimistic."
       help="forecasts.inspection-scatter"
     >
       {view ? <EChart option={view.option} height={270} /> : <Loading height={270} />}

@@ -4,6 +4,7 @@ import { Card, Spinner } from "../../components/ui";
 import { HelpButton } from "../../help/HelpUI";
 import type { EngineRow } from "../../data/bundle";
 import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, SUBSET_COLORS, rulToRisk } from "../../theme";
+import { useSimple } from "../../state/store";
 
 export const SUBSETS = ["FD001", "FD002", "FD003", "FD004"] as const;
 export const SUBSET_ALL_COLOR = "#334155";
@@ -94,16 +95,21 @@ export function Section({
   id,
   title,
   lead,
+  plain,
   children,
   help,
 }: {
   id?: string;
   title: string;
   lead?: ReactNode;
+  /** Lead in plain words for the simple view (falls back to lead). */
+  plain?: ReactNode;
   children: ReactNode;
   /** Help topic id; shows a "?" next to the heading. */
   help?: string;
 }) {
+  const simple = useSimple();
+  if (simple && plain !== undefined) lead = plain;
   return (
     <section id={id} className="space-y-3 pt-2">
       <div className="border-b border-slate-200 pb-1">

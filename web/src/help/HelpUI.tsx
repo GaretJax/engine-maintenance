@@ -1,6 +1,6 @@
 /** The "?" button and the right-side help drawer. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useStore } from "../state/store";
+import { tabVisible, useStore } from "../state/store";
 import { HELP } from "./index";
 import { REFERENCES, type Reference } from "./references";
 import { useHelp } from "./store";
@@ -104,6 +104,8 @@ function TopicView({ id, topic }: { id: string; topic: HelpTopic }) {
   const open = useHelp((s) => s.open);
   const setTab = useStore((s) => s.setTab);
   const tab = useStore((s) => s.tab);
+  const simple = useStore((s) => s.simple);
+  const tabLink = topic.tab && topic.tab !== tab && tabVisible(topic.tab, simple) ? topic.tab : null;
   return (
     <div className="space-y-4 text-[13px] leading-relaxed text-slate-700">
       <p className="text-sm text-slate-800">
@@ -114,7 +116,7 @@ function TopicView({ id, topic }: { id: string; topic: HelpTopic }) {
       <Section title="How to read it" items={topic.read} />
       <Section title="Caveats" items={topic.caveats} tone="caveat" />
       <Reading ids={topic.reading} />
-      {(topic.related?.length || (topic.tab && topic.tab !== tab)) && (
+      {(topic.related?.length || tabLink) && (
         <section>
           <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">See also</h3>
           <div className="flex flex-wrap gap-1.5">
@@ -130,13 +132,13 @@ function TopicView({ id, topic }: { id: string; topic: HelpTopic }) {
                   {HELP[r].title}
                 </button>
               ))}
-            {topic.tab && topic.tab !== tab && (
+            {tabLink && (
               <button
                 type="button"
-                onClick={() => setTab(topic.tab!)}
+                onClick={() => setTab(tabLink)}
                 className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800 hover:bg-sky-100"
               >
-                Open the {TAB_NAMES[topic.tab]} tab →
+                Open the {TAB_NAMES[tabLink]} tab →
               </button>
             )}
           </div>

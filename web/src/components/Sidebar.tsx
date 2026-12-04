@@ -15,17 +15,17 @@ import {
 } from "../analysis/scenario";
 import { useData } from "../data/DataContext";
 import { applicableParams, validateConfig } from "../sim/config";
-import { useStore } from "../state/store";
+import { useSimple, useStore } from "../state/store";
 import { MODEL_COLORS } from "../theme";
 import { HelpButton } from "../help/HelpUI";
 import { Button, Field, NumberInput, Segmented, Slider } from "./ui";
 
 export const PRICE_PRESETS = [
-  { id: "snapshot", label: "Snapshot (illustrative)", patch: {} },
-  { id: "failure-averse", label: "Failure-averse (failure ×5)", patch: { failure: 50 } },
-  { id: "downtime", label: "Downtime-sensitive (downtime 5)", patch: { downtime: 5 } },
-  { id: "capacity", label: "Expensive idle capacity (idle 1)", patch: { idle: 1 } },
-  { id: "setup", label: "Costly job setup (setup 5)", patch: { setup: 5 } },
+  { id: "snapshot", label: "Snapshot (illustrative)", plain: "Balanced", patch: {} },
+  { id: "failure-averse", label: "Failure-averse (failure ×5)", plain: "Failures are very costly", patch: { failure: 50 } },
+  { id: "downtime", label: "Downtime-sensitive (downtime 5)", plain: "Grounded aircraft are costly", patch: { downtime: 5 } },
+  { id: "capacity", label: "Expensive idle capacity (idle 1)", plain: "Empty bays are costly", patch: { idle: 1 } },
+  { id: "setup", label: "Costly job setup (setup 5)", plain: "Each job is costly to start", patch: { setup: 5 } },
 ] as const;
 
 /** A price input with its unit on a line below, so labels stay on one line in the two-column grid. */
@@ -130,6 +130,7 @@ export function SaveBar() {
 export function Sidebar() {
   const { bundle } = useData();
   const { scenario, setScenario, setAssumptions, setCosts, setParams, defaults } = useStore();
+  const simple = useSimple();
   const m = bundle.manifest;
   const { schedule, dispatch, reservation } = decompose(scenario.policy);
   const policy = findPolicy(bundle, scenario.policy);
@@ -157,15 +158,19 @@ export function Sidebar() {
       <SaveBar />
       <Step
         n={1}
-        title="Shop-floor model"
+        title={simple ? "Workshop schedule" : "Shop-floor model"}
         help="sidebar.shopfloor"
         sub={
-          <>
-            <b className="text-slate-700">{SCHEDULE_LABELS[schedule]}</b> schedule and assumptions — a view of reality, held fixed when comparing.
-          </>
+          simple ? (
+            <>When engines can be sent to the workshop: at regular reviews, or on any day.</>
+          ) : (
+            <>
+              <b className="text-slate-700">{SCHEDULE_LABELS[schedule]}</b> schedule and assumptions — a view of reality, held fixed when comparing.
+            </>
+          )
         }
       >
-        <Field label="Service schedule" help="sidebar.schedule" group>
+        <Field label={simple ? "Send engines" : "Service schedule"} help="sidebar.schedule" group>
           <Segmented
             block
             value={schedule}
@@ -176,6 +181,7 @@ export function Sidebar() {
             ]}
           />
         </Field>
+        {!simple && (
         <details className="rounded-md border border-slate-200 px-2 py-1.5">
           <summary className="cursor-pointer text-[11px] font-medium text-slate-600">
             Assumptions (clock, durations, draws) <HelpButton topic="sidebar.assumptions" className="ml-1" />
@@ -210,9 +216,21 @@ export function Sidebar() {
             Risk horizon is fixed at {m.risk_horizon} cycles (only that calibration is exported). Same seed and draws → bit-identical to the CLI.
           </p>
         </details>
+        )}
       </Step>
 
-      <Step n={2} title="Financial model" help="sidebar.financial" sub={<>Illustrative, dimensionless prices — {preset ? preset.label : "custom"}.</>}>
+      <Step
+        n={2}
+        title={simple ? "Prices" : "Financial model"}
+        help="sidebar.financial"
+        sub={
+          simple ? (
+            <>Pick what matters most. Costs are in made-up units, for comparing options only.</>
+          ) : (
+            <>Illustrative, dimensionless prices — {preset ? preset.label : "custom"}.</>
+          )
+        }
+      >
         <div className="flex flex-wrap gap-1">
           {PRICE_PRESETS.map((x) => (
             <button
@@ -223,10 +241,14 @@ export function Sidebar() {
                 preset?.id === x.id ? "border-sky-600 bg-sky-50 text-sky-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"
               }`}
             >
-              {x.label}
+              {simple ? x.plain : x.label}
             </button>
           ))}
         </div>
+        {simple && !preset && (
+          <p className="text-[11px] text-amber-700">Custom prices are in use. Pick a profile above, or switch to the Full view to edit them.</p>
+        )}
+        {!simple && (
         <div className="grid grid-cols-2 gap-2">
           <Price label="Service" unit="per bay-cycle in service" value={c.service} step={0.1} onChange={(v) => setCosts({ service: v })} />
           <Price label="Downtime" unit="per aircraft-cycle down" value={c.downtime} step={0.1} onChange={(v) => setCosts({ downtime: v })} />
@@ -234,29 +256,43 @@ export function Sidebar() {
           <Price label="Idle bay" unit="per empty bay-cycle" value={c.idle} step={0.05} onChange={(v) => setCosts({ idle: v })} />
           <Price label="Setup" unit="per job start" value={c.setup} step={0.5} onChange={(v) => setCosts({ setup: v })} />
         </div>
-        {use.budget && (
+        )}
+        {use.budget && !simple && (
           <p className="text-[10px] text-slate-500">Optimized dispatch uses service and failure prices to choose starts; other prices only score.</p>
         )}
       </Step>
 
-      <Step n={3} title="Policy & parameters" help="sidebar.parameters" sub={<>The variables to compare and optimize: <b className="text-slate-700">{policyChoiceLabel(scenario.policy)}</b>.</>}>
-        <Field label="Preventive dispatch" help="sidebar.dispatch" group>
+      <Step
+        n={3}
+        title={simple ? "Maintenance rules" : "Policy & parameters"}
+        help="sidebar.parameters"
+        sub={
+          simple ? (
+            <>Which engines get a workshop bay, and when.</>
+          ) : (
+            <>
+              The variables to compare and optimize: <b className="text-slate-700">{policyChoiceLabel(scenario.policy)}</b>.
+            </>
+          )
+        }
+      >
+        <Field label={simple ? "How engines are picked" : "Preventive dispatch"} help="sidebar.dispatch" group>
           <Segmented
             block
             value={dispatch}
             onChange={(v) => setPolicy(schedule, v, reservation)}
             options={[
-              { value: "threshold", label: DISPATCH_LABELS.threshold },
+              { value: "threshold", label: simple ? "By risk level" : DISPATCH_LABELS.threshold },
               {
                 value: "optimized",
-                label: DISPATCH_LABELS.optimized,
+                label: simple ? "Best savings" : DISPATCH_LABELS.optimized,
                 disabled: schedule === "batch",
                 title: schedule === "batch" ? "Needs the Rolling schedule (step 1)" : "Expected-saving selection with a spend cap",
               },
             ]}
           />
         </Field>
-        <Field label="Bay reservation" help="sidebar.reservation" group>
+        <Field label={simple ? "Bays kept free" : "Bay reservation"} help="sidebar.reservation" group>
           <Segmented
             block
             value={reservation}
@@ -264,11 +300,11 @@ export function Sidebar() {
             options={(Object.keys(RESERVATION_SHORT) as Reservation[]).map((r) => ({ value: r, label: RESERVATION_SHORT[r], title: RESERVATION_LABELS[r] }))}
           />
         </Field>
-        <Field label="Total bays">
+        <Field label={simple ? "Workshop bays" : "Total bays"}>
           <Slider value={p.slots} min={1} max={30} onChange={(v) => setParams({ slots: v, regularSlots: Math.min(p.regularSlots, Math.max(1, v - 1)) })} />
         </Field>
         {use.regularSplit ? (
-          <Field label="Regular bays (rest reserved)" hint={`= ${((100 * p.regularSlots) / p.slots).toFixed(0)}% regular`}>
+          <Field label={simple ? "Bays for planned work (the rest kept free)" : "Regular bays (rest reserved)"} hint={`= ${((100 * p.regularSlots) / p.slots).toFixed(0)}% regular`}>
             <Slider
               value={p.regularSlots}
               min={1}
@@ -277,24 +313,24 @@ export function Sidebar() {
               format={(v) => `${v} / ${p.slots - v}`}
             />
           </Field>
-        ) : (
+        ) : simple ? null : (
           <NotUsed label="Regular / reserved split" />
         )}
         {use.regularRisk ? (
-          <Field label="Preventive threshold (risk ≥)">
+          <Field label={simple ? "Service an engine when its failure risk reaches" : "Preventive threshold (risk ≥)"}>
             <Slider value={p.regularRisk} min={0} max={1} step={0.01} onChange={(v) => setParams({ regularRisk: v, urgentRisk: Math.max(v, p.urgentRisk) })} format={(v) => `${(100 * v).toFixed(0)}%`} />
           </Field>
-        ) : (
+        ) : simple ? null : (
           <NotUsed label="Preventive threshold" />
         )}
         {use.urgentRisk ? (
-          <Field label="Grounding threshold (risk ≥)">
+          <Field label={simple ? "Ground an engine when its failure risk reaches" : "Grounding threshold (risk ≥)"}>
             <Slider value={p.urgentRisk} min={0} max={1} step={0.01} onChange={(v) => setParams({ urgentRisk: v, regularRisk: Math.min(v, p.regularRisk) })} format={(v) => `${(100 * v).toFixed(0)}%`} />
           </Field>
-        ) : (
+        ) : simple ? null : (
           <NotUsed label="Grounding threshold" />
         )}
-        {use.budget ? (
+        {simple ? null : use.budget ? (
           <Field label="Preventive spend cap / dispatch">
             <div className="flex items-center gap-2">
               <NumberInput value={p.budget ?? 0} min={0} step={5} disabled={p.budget === null} onChange={(v) => setParams({ budget: v })} />
@@ -309,7 +345,18 @@ export function Sidebar() {
         )}
       </Step>
 
-      <Step n={4} title="Forecast model" help="sidebar.model" sub={<>Calibrated {m.risk_horizon}-cycle failure probability from a frozen model.</>}>
+      <Step
+        n={4}
+        title="Forecast model"
+        help="sidebar.model"
+        sub={
+          simple ? (
+            <>The model that estimates each engine&apos;s chance of failing in the next {m.risk_horizon} flights.</>
+          ) : (
+            <>Calibrated {m.risk_horizon}-cycle failure probability from a frozen model.</>
+          )
+        }
+      >
         <div className="grid grid-cols-2 gap-1">
           {m.models.map((model) => (
             <button
@@ -335,7 +382,9 @@ export function Sidebar() {
       )}
       <div className="flex-1" />
       <p className="px-4 py-3 text-[10px] leading-snug text-slate-400">
-        Simulated C-MAPSS engines, illustrative prices. Each engine stands for one aircraft; the clock is in cycles.
+        {simple
+          ? "Simulated engines and made-up prices. Each engine stands for one aircraft; time is counted in flights (cycles)."
+          : "Simulated C-MAPSS engines, illustrative prices. Each engine stands for one aircraft; the clock is in cycles."}
       </p>
     </aside>
   );

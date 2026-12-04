@@ -8,7 +8,7 @@ import { Badge, Card, Caveat, DataTable, Kpi, PageHeader, Spinner } from "../com
 import { useData } from "../data/DataContext";
 import { type CaseResult, runCase } from "../sim/run";
 import { type Costs, type MetricKey, type RunMetrics, regularBays } from "../sim/types";
-import { useStore } from "../state/store";
+import { useSimple, useStore } from "../state/store";
 import { JOB_COLORS, MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATE_COLORS, STATUS, TEXT, fmt } from "../theme";
 import { BaselinePicker, useBaseline } from "../components/Baseline";
 import { ChangeTornados } from "../charts/tornado";
@@ -28,7 +28,12 @@ export function DashboardTab() {
   const { scenario, saved, setTab } = useStore();
   const errors = useScenarioErrors();
   const spec = useMemo(() => (errors.length ? null : scenarioCase(bundle, scenario)), [bundle, scenario, errors.length]);
-  const options = useMemo(() => baselineOptions(bundle, scenario, saved), [bundle, scenario, saved]);
+  const simple = useSimple();
+  // The hindsight bound (an LP cost floor) is left out of the simple view.
+  const options = useMemo(
+    () => baselineOptions(bundle, scenario, saved).filter((o) => !(simple && o.id === "hindsight")),
+    [bundle, scenario, saved, simple],
+  );
   const { chosen, result: baseResult, hindsight, hProgress } = useBaseline(options);
   const result = useMemo(() => (spec ? runCase(bundle.replay, spec.config, spec.policy, spec.modelIndex) : null), [bundle, spec]);
 
@@ -66,6 +71,7 @@ export function DashboardTab() {
         title="Dashboard"
         help="dashboard.page"
         lead={`The working scenario at a glance: ${n} aircraft over ${cycles} cycles, mean of ${scenario.assumptions.replications} paired service-duration draws, compared with the baseline you pick.`}
+        plain={`How your maintenance plan performs for ${n} aircraft over ${cycles} flights, compared with the option you pick on the right. Change the plan in the scenario panel.`}
       >
         <BaselinePicker options={options} />
       </PageHeader>
@@ -78,7 +84,7 @@ export function DashboardTab() {
           vs <b className="text-slate-700">{chosen.label}</b>
         </span>
         <button type="button" onClick={() => setTab("studio")} className="ml-auto text-xs font-medium text-sky-700 hover:text-sky-900">
-          Shop floor and timelines in the Scenario studio →
+          {simple ? "See the workshop in action in the Scenario studio →" : "Shop floor and timelines in the Scenario studio →"}
         </button>
       </div>
 
@@ -92,17 +98,17 @@ export function DashboardTab() {
           deltaFormat={(x) => fmt.signed(x, 0)}
           versus={chosen.hindsight ? "hindsight bound" : "baseline"}
           accent={SERIES[0]}
-          sub={`${fmt.num(s.total_cost / n, 1)} per aircraft · ${rangeText((r) => r.total_cost)}`}
+          sub={simple ? `${fmt.num(s.total_cost / n, 1)} per aircraft` : `${fmt.num(s.total_cost / n, 1)} per aircraft · ${rangeText((r) => r.total_cost)}`}
         />
         <Kpi
           help="dashboard.kpi.failures"
           label="Failures"
           value={fmt.num(s.failures, 1)}
-          unit="mean per run"
+          unit={simple ? "on average" : "mean per run"}
           delta={d((x) => x.failures)}
           deltaFormat={(x) => fmt.signed(x, 1)}
           accent={STATUS.critical}
-          sub={(() => {
+          sub={simple ? "engines that broke down in service" : (() => {
             const r = range(runs, (x) => x.failures);
             return r.min === r.max ? `${r.min} in every draw` : `whole numbers per draw: ${r.min}–${r.max}`;
           })()}
@@ -111,11 +117,11 @@ export function DashboardTab() {
           help="dashboard.kpi.downtime"
           label="Downtime"
           value={fmt.int(s.down_cycles)}
-          unit="aircraft-cycles"
+          unit={simple ? "aircraft-flights lost" : "aircraft-cycles"}
           delta={d((x) => x.down_cycles)}
           deltaFormat={(x) => fmt.signed(x, 0)}
           accent={STATUS.serious}
-          sub={`${fmt.pct(s.downtime_pct)} of fleet time · ${rangeText((r) => r.down_cycles)}`}
+          sub={simple ? `${fmt.pct(s.downtime_pct)} of the fleet's time` : `${fmt.pct(s.downtime_pct)} of fleet time · ${rangeText((r) => r.down_cycles)}`}
         />
         <Kpi
           help="dashboard.kpi.availability"
@@ -135,7 +141,7 @@ export function DashboardTab() {
           deltaFormat={(x) => `${fmt.signed(x, 1)} pp`}
           better="none"
           accent={SERIES[0]}
-          sub={`${fmt.int(s.service_cycles)} of ${fmt.int(slots * cycles)} bay-cycles busy · ${slots} bays`}
+          sub={simple ? `share of the time the ${slots} bays are busy` : `${fmt.int(s.service_cycles)} of ${fmt.int(slots * cycles)} bay-cycles busy · ${slots} bays`}
         />
         <Kpi
           help="dashboard.kpi.jobs"
@@ -145,13 +151,15 @@ export function DashboardTab() {
           deltaFormat={(x) => fmt.signed(x, 1)}
           better="none"
           accent={JOB_COLORS.preventive}
-          sub={`${fmt.num(s.preventive_jobs, 1)} preventive · ${fmt.num(s.corrective_jobs, 1)} after failure`}
+          sub={simple ? `${fmt.num(s.preventive_jobs, 1)} planned · ${fmt.num(s.corrective_jobs, 1)} after a breakdown` : `${fmt.num(s.preventive_jobs, 1)} preventive · ${fmt.num(s.corrective_jobs, 1)} after failure`}
         />
       </div>
 
       <p className="-mt-1 text-[11px] leading-snug text-slate-500">
-        Counts are means over the {scenario.assumptions.replications} paired duration draws, so they can be fractional: each draw has a whole number of failures
-        and jobs, and job lengths decide which engines fail before a bay frees up.
+        {simple
+          ? "Job lengths vary, so each plan is replayed several times and the figures are averages; that is why counts can have decimals."
+          : <>Counts are means over the {scenario.assumptions.replications} paired duration draws, so they can be fractional: each draw has a whole number of failures
+        and jobs, and job lengths decide which engines fail before a bay frees up.</>}
       </p>
 
 
@@ -167,6 +175,7 @@ export function DashboardTab() {
         help="dashboard.forecasters"
         title="Forecasters and no-forecast benchmarks: final cost"
         subtitle="All six forecasters and the three benchmark dispatch rules, run on your shop-floor model, policy, prices and parameters. Final cost by driver, or each one's change in total cost relative to a baseline forecaster or benchmark (which sits at 0); ▶ marks your forecaster."
+        plain="Your plan run with each of the six forecast models, and three simple rules that use no forecast at all. Shorter bars cost less; ▶ marks the model you picked."
       >
         <ForecasterComparison
           hindsight={chosen.hindsight ? hMean : null}
@@ -175,7 +184,7 @@ export function DashboardTab() {
       </Card>
 
       <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
-        <Card help="dashboard.downtime" title="Where the downtime comes from" subtitle="Aircraft-cycles out of service, mean per run, by reason.">
+        <Card help="dashboard.downtime" title="Where the downtime comes from" subtitle="Aircraft-cycles out of service, mean per run, by reason." plain="Why aircraft were out of service: waiting after a breakdown, waiting for a free bay, or being serviced.">
           <DowntimeChart s={s} b={b} baseLabel={chosen.label} />
           <Breakdown
             rows={[
@@ -190,6 +199,7 @@ export function DashboardTab() {
         <Card
           help="dashboard.capacity"
           title="Bay capacity"
+          plain="How the workshop bays spent their time: busy, or empty."
           subtitle={`${slots} bays × ${cycles} cycles = ${fmt.int(slots * cycles)} bay-cycles${regular < slots ? ` · ${slots - regular} reserved for failures` : ""}.`}
         >
           <CapacityChart s={s} b={b} baseLabel={chosen.label} capacity={slots * cycles} baseCapacity={baseResult && b ? baseCapacity(b) : null} />
@@ -207,10 +217,11 @@ export function DashboardTab() {
         </Card>
       </div>
 
-      <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-[3fr_2fr]">
-        <Card help="dashboard.costs" title="Cost breakdown" subtitle="Each driver is a quantity from the replay times its price from the financial model. Mean per run.">
+      <div className={`grid gap-4 [&>*]:min-w-0 ${simple ? "" : "xl:grid-cols-[3fr_2fr]"}`}>
+        <Card help="dashboard.costs" title="Cost breakdown" subtitle="Each driver is a quantity from the replay times its price from the financial model. Mean per run." plain="What the total cost is made of: each item is how much of it happened times its price.">
           <CostTable s={s} b={b} costs={scenario.costs} hindsight={chosen.hindsight ? hMean : null} />
         </Card>
+        {!simple && (
         <Card help="dashboard.paired" title="Paired comparison per draw" subtitle="Total cost in each duration draw, same engines and job durations in both arms.">
           <PairedChart result={result} base={chosen.hindsight ? null : baseResult} hindsight={chosen.hindsight ? hindsight : null} baseLabel={chosen.label} />
           {baseResult && !chosen.hindsight && (
@@ -230,9 +241,10 @@ export function DashboardTab() {
             </div>
           )}
         </Card>
+        )}
       </div>
 
-      {b && (
+      {b && !simple && (
         <Card
           help="dashboard.tornado"
           title={`What changed vs ${chosen.label}`}
@@ -242,6 +254,7 @@ export function DashboardTab() {
         </Card>
       )}
 
+      {!simple && (
       <div className="grid gap-4 [&>*]:min-w-0 2xl:grid-cols-[2fr_3fr]">
         <Card help="dashboard.activity" title="Maintenance activity" subtitle="Jobs and queues, mean per run. Each aircraft gets at most one job in the replay.">
           <ActivityChart s={s} b={b} baseLabel={chosen.label} />
@@ -250,8 +263,13 @@ export function DashboardTab() {
           <KpiTable runs={runs} s={s} b={b} />
         </Card>
       </div>
+      )}
 
-      <Caveat title="Exploratory.">{bundle.manifest.limitation}</Caveat>
+      <Caveat title="Exploratory.">
+        {simple
+          ? "These results come from simulated engines and made-up prices. They show how the options compare, not real costs."
+          : bundle.manifest.limitation}
+      </Caveat>
     </div>
   );
 }

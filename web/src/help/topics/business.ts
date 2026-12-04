@@ -121,12 +121,12 @@ export const BUSINESS_TOPICS: HelpRegistry = {
     tab: "dashboard",
   },
   "pipeline.cost": {
-    title: "Cost",
+    title: "Analysis: pricing the replay",
     area: "Pipeline overview",
-    summary: "Where the engines end up and what the run costs, by driver.",
+    summary: "Every replayed cycle is priced with the financial model: maintenance (bay service and job setup), downtime, failures and idle bays. The links open the pages that compare and optimize.",
     method: [
-      "The Sankey follows all 132 engines in the first draw, from how they entered the shop (preventive start, grounded, failed) to where they ended (returned to service, in a bay, waiting, still operating).",
-      "The waterfall adds the mean maintenance, downtime, failure and idle-bay costs (over all draws) to the total.",
+      "Each cost driver is a quantity counted in the replay times its price: busy bay-cycles × service price, job starts × setup price, aircraft-cycles out of service × downtime price, in-service failures × failure price, empty bay-cycles × idle price. Totals are means over the paired duration draws.",
+      "The cost by driver is on the Dashboard (Cost breakdown); where the engines end up is in the Scenario studio.",
     ],
     caveats: ["Prices are illustrative and dimensionless."],
     related: ["dashboard.costs", "sidebar.financial"],

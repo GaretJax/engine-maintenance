@@ -65,9 +65,18 @@ The zone must be active on Cloudflare; Wrangler creates the `cmapss` custom doma
 | `src/state/store.ts` | Working scenario, baseline choice, and named scenarios persisted in `localStorage` |
 | `src/analysis/` | Scenario ↔ simulator mapping, baselines, grid enumeration |
 | `src/workers/` | Web Worker pool with chunked jobs, progress and cancellation; falls back to the main thread if workers are unavailable |
-| `src/tabs/` | The pipeline overview (home: a four-phase flow from data preparation and modeling to decision and analysis, ending in results against a no-forecast or age-only baseline), the project and data set page (the proposal's question and approach, how the app implements it, and the C-MAPSS data with its numbers), business tabs (dashboard, studio, landscape, optimizer, my scenarios) and data-science tabs (data, forecast models with a comparison and one section per model, forecast explorer, CLI snapshot, caveats) |
-| `src/charts/` | Shop-floor graphics (bay Gantt, bay board, fleet heatmap, state area, outcome Sankey) and the tornado charts of what changed between two configurations (Dashboard vs baseline, Optimizer selected → optimized, Pipeline results) |
+| `src/tabs/` | The pipeline overview (home: a five-phase flow from data preparation and modeling to decision, analysis (links to the business pages) and results against a no-forecast or age-only baseline, with a forecaster selector), the project and data set page (the proposal's question and approach, how the app implements it, and the C-MAPSS data with its numbers), business tabs (dashboard, studio, landscape, optimizer, my scenarios) and data-science tabs (data, forecast models with a comparison and one section per model, forecast explorer, CLI snapshot, caveats) |
+| `src/charts/` | Shop-floor graphics (bay Gantt, bay board, fleet heatmap, state area, outcome Sankey) and the tornado charts of what changed between two configurations (Dashboard vs baseline, Optimizer selected → optimized, forecasters relative to a chosen row) |
 | `src/help/` | Contextual help: topic registry (`topics/`), the right-side drawer and the `?` buttons, and `references.ts`, the further-reading catalogue |
+
+## Simple and Full views
+
+A switch at the top of the navigation picks the view; the choice is stored with the scenario in `localStorage`.
+
+- **Full** shows every setting, chart and page.
+- **Simple** hides the advanced parts and uses plainer wording: no replay assumptions, price presets only (no price inputs), no spend cap or unused-parameter rows; on the Dashboard no hindsight baseline, per-draw comparison, "What changed" tornados, Maintenance activity or All KPIs table; no duration-draw choice in the Scenario studio; no Parameter landscape, Optimizer, CLI snapshot or Caveats pages; and on Forecast models no comparison overview, with each model reduced to its description, average error, risk score and predicted-vs-real chart. Links to hidden pages are hidden too.
+
+Components take plain-language variants as props: `PageHeader plain=…`, `Card plain=…` and `Section plain=…` replace the lead or subtitle in the simple view; `useSimple()` and `tabVisible()` in `src/state/store.ts` drive the rest.
 
 ## Contextual help
 

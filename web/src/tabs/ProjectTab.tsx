@@ -8,7 +8,7 @@ import { Card, Caveat, PageHeader } from "../components/ui";
 import { useData, useTable } from "../data/DataContext";
 import { HelpButton, ReferenceItem } from "../help/HelpUI";
 import { REFERENCES } from "../help/references";
-import { type TabId, useStore } from "../state/store";
+import { type TabId, tabVisible, useSimple, useStore } from "../state/store";
 import { SERIES, fmt } from "../theme";
 import { WarmupText } from "../components/WarmupNote";
 
@@ -61,6 +61,8 @@ function Figure({ value, label, sub }: { value: string; label: string; sub?: str
 
 function Link({ tab, children }: { tab: TabId; children: ReactNode }) {
   const setTab = useStore((s) => s.setTab);
+  const simple = useStore((s) => s.simple);
+  if (!tabVisible(tab, simple)) return <span className="font-medium text-slate-700">{children}</span>;
   return (
     <button type="button" onClick={() => setTab(tab)} className="font-medium text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900">
       {children}
@@ -158,6 +160,7 @@ const MAPPING: { plan: string; here: ReactNode; status: Status; tab?: TabId }[] 
 
 export function ProjectTab() {
   const { bundle } = useData();
+  const simple = useSimple();
   const inventory = useTable<SubsetRow>("subset_inventory");
   const splits = useTable<SplitRow>("engine_splits");
   const replay = bundle.replay;
@@ -316,7 +319,7 @@ export function ProjectTab() {
                   <td className="px-4 py-2.5 text-slate-900">{r.plan}</td>
                   <td className="px-4 py-2.5 leading-relaxed text-slate-700">
                     {r.here}
-                    {r.tab && (
+                    {r.tab && tabVisible(r.tab, simple) && (
                       <>
                         {" "}
                         <Link tab={r.tab}>Open →</Link>

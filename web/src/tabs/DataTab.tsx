@@ -17,6 +17,7 @@ import {
   subsetColor,
 } from "./ds/common";
 import { EnginePicker, useEnginePick } from "./ds/EnginePicker";
+import { useSimple } from "../state/store";
 
 interface InventoryRow {
   subset: string;
@@ -81,6 +82,7 @@ export function DataTab() {
   const splits = useTable<SplitRow>("engine_splits");
   const draws = useTable<DrawRow>("inspection_draws");
   const age = useTable<AgeRow>("age_baseline_curve");
+  const simple = useSimple();
 
   return (
     <div className="space-y-5">
@@ -88,15 +90,22 @@ export function DataTab() {
         title="Data"
         help="data.page"
         lead="NASA C-MAPSS run-to-failure histories: simulated turbofan degradation, split by whole engine into fit, calibration and validation partitions. Everything downstream — models, calibration and the maintenance replay — is built from these partitions."
+        plain="The engines behind everything: simulated jet engines from NASA, each run until it failed, with sensor readings at every flight. Some engines teach the models, others are kept apart to test them."
       >
         <Badge>Simulated data · not maintenance records</Badge>
       </PageHeader>
 
+      {simple ? (
+        <Caveat tone="info" title="Four groups of engines.">
+          FD001–FD004 are four groups that differ in operating conditions and in the kind of wear. The data are simulated; no real airline records are used.
+        </Caveat>
+      ) : (
       <Caveat tone="info" title="What the subsets mean.">
         FD001–FD004 differ in <b>operating conditions</b> (1 or 6 regimes) and <b>fault modes</b> (HPC only, or HPC + fan). They are not
         aircraft types or complexity levels. The data are simulated by NASA&apos;s C-MAPSS model; no real airline maintenance records are used.
         The 707 official test trajectories are truncated and unlabelled in use — no model selection, calibration, validation, or replay uses them.
       </Caveat>
+      )}
 
       {inventory && splits && draws ? <Overview inventory={inventory} splits={splits} draws={draws} /> : <Loading height={320} />}
 
@@ -104,10 +113,12 @@ export function DataTab() {
         title="Lifetimes and inspection ages"
         help="data.inspection-draws"
         lead="Each calibration and validation engine received one seeded, uniform inspection draw in cycles 40–215. Draws at or after failure were dropped (not redrawn), so the replay starts from aircraft that are still operating."
+        plain="How long the engines lasted, and the age at which each test engine is picked up for the simulation (somewhere between 40 and 215 flights, while it still works)."
       >
         {splits && draws ? <Lifetimes splits={splits} draws={draws} /> : <Loading height={320} />}
       </Section>
 
+      {!simple && (
       <Section
         title="Age-only baseline"
         help="data.age-baseline"
@@ -115,10 +126,12 @@ export function DataTab() {
       >
         {age ? <AgeBaseline rows={age} /> : <Loading height={320} />}
       </Section>
+      )}
 
       <Section
         title="Engine explorer"
         lead="Sensor histories of the 132 replay (validation) engines. The inspection age is where the replay starts; readings after it arrive one cycle at a time and are never available to a dispatch decision in advance."
+        plain="The sensor readings of the 132 test engines, flight by flight. The simulation starts at the marked age and only ever sees readings up to the current flight."
       >
         <EngineExplorer />
       </Section>

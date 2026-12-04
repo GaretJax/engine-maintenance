@@ -5,9 +5,9 @@
  */
 import { Fragment, type ReactNode } from "react";
 import { HelpButton } from "../../help/HelpUI";
-import type { TabId } from "../../state/store";
+import { type TabId, tabVisible, useSimple } from "../../state/store";
 
-export type StageId = "raw" | "split" | "features" | "model" | "calibration" | "replay" | "cost";
+export type StageId = "raw" | "split" | "features" | "model" | "calibration" | "replay";
 
 export interface FlowStage {
   id: StageId;
@@ -22,14 +22,18 @@ interface Phase {
   title: string;
   live: boolean;
   blurb: string;
+  /** Blurb in plain words for the simple view. */
+  plain: string;
   color: string;
   band: string;
   stages: StageId[];
   explore: [TabId, string][];
-  /** Show the "go deeper" links to the Business pages after the stages. */
-  deeper?: boolean;
-  /** Help topic of a phase without stages (its body is passed in by the page). */
+  /** Help topic shown next to the phase title. */
   help?: string;
+  /** The phase body is the page's results block. */
+  body?: boolean;
+  /** Label on the connector after a phase without stages. */
+  out?: string;
 }
 
 const PHASES: Phase[] = [
@@ -38,6 +42,7 @@ const PHASES: Phase[] = [
     title: "Data preparation",
     live: false,
     blurb: "C-MAPSS run-to-failure histories, split by engine and turned into causal features.",
+    plain: "Simulated engine histories, split into engines to learn from and engines to test on.",
     color: "#475569",
     band: "#f8fafc",
     stages: ["raw", "split", "features"],
@@ -48,6 +53,7 @@ const PHASES: Phase[] = [
     title: "Modeling",
     live: false,
     blurb: "A frozen forecaster predicts remaining life; calibration turns it into a failure probability.",
+    plain: "A model predicts how many flights each engine has left, turned into a chance of failing soon.",
     color: "#7c3aed",
     band: "#faf7ff",
     stages: ["model", "calibration"],
@@ -61,6 +67,7 @@ const PHASES: Phase[] = [
     title: "Decision",
     live: true,
     blurb: "The validation fleet is replayed cycle by cycle; at each dispatch the rules send engines to bays by forecast risk.",
+    plain: "The test engines fly flight by flight; the riskiest ones are sent to the workshop when a bay is free.",
     color: "#0f766e",
     band: "#f3fbf9",
     stages: ["replay"],
@@ -70,29 +77,33 @@ const PHASES: Phase[] = [
     n: 4,
     title: "Analysis",
     live: true,
-    blurb: "Every cycle is priced. Compare and optimize the policy, parameters and forecaster inside your shop-floor model.",
+    blurb: "Every cycle is priced: maintenance, downtime, failures and idle bays. Compare and optimize on the Business pages.",
+    plain: "Every flight is priced: maintenance, aircraft on the ground, breakdowns and empty bays.",
     color: "#c2410c",
     band: "#fffaf5",
-    stages: ["cost"],
+    stages: [],
     explore: [],
-    deeper: true,
+    help: "pipeline.cost",
+    out: "mean cost and KPIs per run",
   },
   {
     n: 5,
     title: "Results",
     live: true,
     blurb: "The bottom line against a baseline: total cost, fleet availability and failures.",
+    plain: "The bottom line: cost, aircraft available and breakdowns, compared with a simpler rule.",
     color: "#be123c",
     band: "#fff6f7",
     stages: [],
     explore: [],
     help: "pipeline.results",
+    body: true,
   },
 ];
 
-const NEXT_STEPS: { tab: TabId; title: string; text: string }[] = [
-  { tab: "dashboard", title: "Dashboard", text: "All KPIs vs a baseline" },
-  { tab: "studio", title: "Scenario studio", text: "Bays and queues over time" },
+const NEXT_STEPS: { tab: TabId; title: string; text: string; plain?: string }[] = [
+  { tab: "dashboard", title: "Dashboard", text: "All KPIs vs a baseline", plain: "How your plan compares" },
+  { tab: "studio", title: "Scenario studio", text: "Bays and queues over time", plain: "Watch the workshop at work" },
   { tab: "landscape", title: "Parameter landscape", text: "Sweep bays and thresholds" },
   { tab: "optimizer", title: "Optimizer", text: "Best parameters under limits" },
 ];
@@ -115,12 +126,13 @@ export function PipelineFlow({
   go: (t: TabId) => void;
 }) {
   const byId = Object.fromEntries(stages.map((s) => [s.id, s])) as Record<StageId, FlowStage>;
+  const simple = useSimple();
+  const next = NEXT_STEPS.filter((n) => tabVisible(n.tab, simple));
   return (
     <div className="space-y-0">
       {PHASES.map((ph, pi) => {
         const last = pi === PHASES.length - 1;
         const exit = ph.stages[ph.stages.length - 1];
-        const empty = ph.stages.length === 0;
         return (
           <section key={ph.n} aria-label={`Phase ${ph.n}: ${ph.title}`}>
             <div className="relative grid gap-3 rounded-2xl border border-slate-200 p-3 md:grid-cols-[170px_minmax(0,1fr)] md:p-4" style={{ background: ph.band }}>
@@ -138,9 +150,9 @@ export function PipelineFlow({
                     className={`inline-block rounded px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${ph.live ? "bg-emerald-100 text-emerald-800" : "bg-slate-200/70 text-slate-600"}`}
                     title={ph.live ? "Re-simulated in your browser for every change" : "Run once by the CLI and frozen into the export"}
                   >
-                    {ph.live ? "live in browser" : "offline · frozen"}
+                    {simple ? (ph.live ? "updates as you edit" : "prepared in advance") : ph.live ? "live in browser" : "offline · frozen"}
                   </span>
-                  <p className="mt-1 hidden text-[11.5px] leading-snug text-slate-600 md:block">{ph.blurb}</p>
+                  <p className="mt-1 hidden text-[11.5px] leading-snug text-slate-600 md:block">{simple ? ph.plain : ph.blurb}</p>
                   {ph.explore.length > 0 && (
                     <div className="mt-1.5 hidden flex-col items-start gap-0.5 md:flex">
                       {ph.explore.map(([tab, label]) => (
@@ -153,48 +165,49 @@ export function PipelineFlow({
                 </div>
               </div>
 
-              {/* Stages joined by arrows, or the phase's own body. */}
-              {empty ? (
+              {/* Stages joined by arrows, the "go deeper" links, or the page's results block. */}
+              {ph.body ? (
                 <div className="min-w-0">{results}</div>
+              ) : ph.stages.length === 0 ? (
+                <div className={`grid min-w-0 grid-cols-2 gap-2 self-center ${next.length > 2 ? "lg:grid-cols-4" : ""}`}>
+                  {next.map((n) => (
+                    <DeeperLink key={n.tab} n={n} go={go} simple={simple} />
+                  ))}
+                </div>
               ) : (
-              <div className="flex min-w-0 flex-col md:flex-row md:items-stretch">
-                {ph.stages.map((id, i) => (
-                  <Fragment key={id}>
-                    {i > 0 && <Arrow label={edges[ph.stages[i - 1]]} color={ph.color} />}
-                    <StageNode stage={byId[id]} index={`${ph.n}.${i + 1}`} color={ph.color} active={selected === id} onSelect={onSelect} />
-                  </Fragment>
-                ))}
-                {ph.deeper && (
-                  <>
-                    <Arrow label="go deeper" color={ph.color} />
-                    <div className="grid min-w-0 flex-[1.4] grid-cols-2 gap-2">
-                      {NEXT_STEPS.map((n) => (
-                        <button
-                          key={n.tab}
-                          type="button"
-                          onClick={() => go(n.tab)}
-                          className="group flex min-w-0 flex-col justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-left shadow-sm transition hover:border-orange-300 hover:shadow"
-                        >
-                          <span className="flex items-center justify-between gap-1 text-[13px] font-semibold text-slate-900">
-                            {n.title}
-                            <span aria-hidden className="text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-orange-600">
-                              →
-                            </span>
-                          </span>
-                          <span className="text-[11px] leading-snug text-slate-500">{n.text}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
+                <div className="flex min-w-0 flex-col md:flex-row md:items-stretch">
+                  {ph.stages.map((id, i) => (
+                    <Fragment key={id}>
+                      {i > 0 && <Arrow label={edges[ph.stages[i - 1]]} color={ph.color} />}
+                      <StageNode stage={byId[id]} index={`${ph.n}.${i + 1}`} color={ph.color} active={selected === id} onSelect={onSelect} />
+                    </Fragment>
+                  ))}
+                </div>
               )}
             </div>
-            {!last && <PhaseConnector label={edges[exit]} from={ph.color} to={PHASES[pi + 1].color} />}
+            {!last && <PhaseConnector label={ph.out ? (simple ? "costs and results" : ph.out) : edges[exit]} from={ph.color} to={PHASES[pi + 1].color} />}
           </section>
         );
       })}
     </div>
+  );
+}
+
+function DeeperLink({ n, go, simple }: { n: (typeof NEXT_STEPS)[number]; go: (t: TabId) => void; simple: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={() => go(n.tab)}
+      className="group flex min-w-0 flex-col justify-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left shadow-sm transition hover:border-orange-300 hover:shadow"
+    >
+      <span className="flex items-center justify-between gap-1 text-[13px] font-semibold text-slate-900">
+        {n.title}
+        <span aria-hidden className="text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-orange-600">
+          →
+        </span>
+      </span>
+      <span className="text-[11px] leading-snug text-slate-500">{(simple && n.plain) || n.text}</span>
+    </button>
   );
 }
 

@@ -9,6 +9,16 @@ export interface ModelProfile {
   facts: string[];
 }
 
+/** One plain sentence per model, for the simple view. */
+export const PLAIN_PROFILES: Record<RulKey, string> = {
+  age_rul: "Uses only the engine's age: it predicts the flights left that similar engines of the same age had on average. No sensors.",
+  ridge_rul: "Combines the sensor readings in a straight-line formula. Simple and fast, but it cannot capture curved patterns.",
+  reference_forest_rul: "Many decision trees, each asking yes/no questions about the sensors, vote on how many flights are left.",
+  tuned_forest_rul: "The same idea as the reference forest, with its tree sizes tuned separately for each engine group.",
+  boosted_rul: "Many small decision trees built one after another, each correcting the mistakes of the ones before.",
+  neural_rul: "A small neural network that learns the link between sensor readings and the flights left.",
+};
+
 export const SHARED_SENSOR_FACTS = [
   "One model per subset, fit on fit engines only.",
   "Training rows: every third cycle of each fit engine plus its failure cycle, weighted so every engine counts equally.",

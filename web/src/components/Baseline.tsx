@@ -7,33 +7,37 @@ import { type CaseResult, runCase } from "../sim/run";
 import { useStore } from "../state/store";
 
 export function BaselinePicker({ options }: { options: BaselineOption[] }) {
-  const { baseline, setBaseline } = useStore();
-  const groups = [...new Set(options.map((o) => o.group))];
+  const { baseline, setBaseline, simple } = useStore();
+  // The simple view lists the options flat, without the technical group names and descriptions.
+  const groups = simple ? [""] : [...new Set(options.map((o) => o.group))];
   const current = options.find((o) => o.id === baseline);
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
-        Compare against baseline <HelpButton topic="studio.baseline" />
+        {simple ? "Compare with" : "Compare against baseline"} <HelpButton topic="studio.baseline" />
       </label>
       <select
         className="max-w-xs rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
         value={baseline}
         onChange={(e) => setBaseline(e.target.value as typeof baseline)}
       >
-        {groups.map((g) => (
-          <optgroup key={g} label={g}>
-            {options
-              .filter((o) => o.group === g)
-              .map((o) => (
-                <option key={o.id} value={o.id} disabled={!o.available} title={o.reason ?? o.description}>
-                  {o.label}
-                  {!o.available ? " — n/a" : ""}
-                </option>
-              ))}
-          </optgroup>
-        ))}
+        {groups.map((g) => {
+          const items = options
+            .filter((o) => simple || o.group === g)
+            .map((o) => (
+              <option key={o.id} value={o.id} disabled={!o.available} title={o.reason ?? o.description}>
+                {o.label}
+                {!o.available ? " — n/a" : ""}
+              </option>
+            ));
+          return simple ? items : (
+            <optgroup key={g} label={g}>
+              {items}
+            </optgroup>
+          );
+        })}
       </select>
-      {current && <span className="max-w-xs text-[10px] leading-snug text-slate-500">{current.available ? current.description : current.reason}</span>}
+      {current && !simple && <span className="max-w-xs text-[10px] leading-snug text-slate-500">{current.available ? current.description : current.reason}</span>}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { Tornado } from "../charts/tornado";
 import { findPolicy, modelIndex, scenarioConfig } from "../analysis/scenario";
 import { useData } from "../data/DataContext";
 import { type CaseResult, runCase } from "../sim/run";
-import { useStore } from "../state/store";
+import { useSimple, useStore } from "../state/store";
 import { MODEL_COLORS, MODEL_SHORT, NEUTRAL, POLICY_LABELS, SERIES, STATUS, fmt } from "../theme";
 import { EChart, type EChartsOption } from "./EChart";
 import { Caveat, Segmented } from "./ui";
@@ -69,6 +69,7 @@ export function ForecasterComparison({
   const [refPick, setRefPick] = useState<string | null>(null);
   const showRelative = view === "relative";
   const scenario = useStore((s) => s.scenario);
+  const simple = useSimple();
   const setScenario = useStore((s) => s.setScenario);
   const sorted = useMemo(() => (rows ? [...rows].sort((a, b) => a.result.summary.total_cost - b.result.summary.total_cost) : null), [rows]);
   const current = rows?.find((r) => r.key === scenario.model) ?? null;
@@ -206,11 +207,11 @@ export function ForecasterComparison({
               <th className="py-1.5 text-left font-medium">Forecaster or benchmark</th>
               <th className="py-1.5 text-right font-medium">Total cost</th>
               <th className="py-1.5 text-right font-medium">Δ vs yours</th>
-              <th className="py-1.5 text-right font-medium">Failures (mean)</th>
-              <th className="py-1.5 text-right font-medium">Down aircraft-cycles</th>
+              <th className="py-1.5 text-right font-medium">{simple ? "Failures" : "Failures (mean)"}</th>
+              <th className="py-1.5 text-right font-medium">{simple ? "Flights lost" : "Down aircraft-cycles"}</th>
               <th className="py-1.5 text-right font-medium">Availability</th>
-              <th className="py-1.5 text-right font-medium">Bay util.</th>
-              <th className="py-1.5 text-right font-medium">Jobs (mean)</th>
+              <th className="py-1.5 text-right font-medium">{simple ? "Bays busy" : "Bay util."}</th>
+              <th className="py-1.5 text-right font-medium">{simple ? "Jobs" : "Jobs (mean)"}</th>
               <th className="py-1.5" />
             </tr>
           </thead>
@@ -251,11 +252,18 @@ export function ForecasterComparison({
           </tbody>
         </table>
       </div>
+      {simple ? (
+        <p className="mt-2 text-[11px] leading-snug text-slate-500">
+          Every row uses the same aircraft, workshop and prices; only the way engines are picked changes. The rules without a forecast service engines
+          after they break, the oldest first, or at random.
+        </p>
+      ) : (
       <p className="mt-2 text-[11px] leading-snug text-slate-500">
         Forecasters run your policy ({POLICY_LABELS[scenario.policy]}) with your parameters. Benchmarks use no forecast and run rolling dispatch on shared
         bays with the same number of bays{scenario.policy.startsWith("batch") ? " (under Batch reviews they are a reference from the rolling schedule)" : ""}. All rows share your prices, replay assumptions and paired duration draws. Rankings are exploratory: the replay fleet
         was also used to choose the models (winner's curse).
       </p>
+      )}
     </div>
   );
 }
