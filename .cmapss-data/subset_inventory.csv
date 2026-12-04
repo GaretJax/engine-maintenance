@@ -1,0 +1,5 @@
+subset,operating_conditions,fault_modes,train_engines,train_cycles,test_engines,test_cycles
+FD001,1,HPC,100,20631,100,13096
+FD002,6,HPC,260,53759,259,33991
+FD003,1,HPC + fan,100,24720,100,16596
+FD004,6,HPC + fan,249,61249,248,41214

@@ -1,0 +1,36 @@
+# Relative paths are resolved from the directory containing this file.
+data_dir = ".cmapss-data"
+
+# Illustrative maintenance scenario; these are not measured airbase inputs.
+[maintenance]
+cycles = 100                 # Length of the replay.
+review_interval = 5         # X: batch review interval and preventive base duration.
+slots = 10                  # Y: total maintenance bays.
+regular_percent = 70        # Z: regular share of bays in reserved policies.
+min_duration = 3            # Inclusive uniform base duration in cycles.
+max_duration = 7
+failure_overhead = 5        # W: extra cycles for a failed engine in any policy.
+weekend_days = 2            # Add 2/7 to job duration, rounded up to whole cycles.
+preventive_budget_per_dispatch = 60.0  # Estimated ordinary preventive spending cap for optimized policies.
+regular_risk = 0.10         # Minimum probability for ordinary preventive service.
+urgent_risk = 0.50          # E: grounding threshold in high-risk policies.
+risk_horizon = 30           # Read the calibration artifacts for this horizon.
+seed = 15774                # Job duration draws only, not model fitting.
+output_dir = ".cmapss-data/maintenance-example"
+
+replications = 10           # Paired draws of job durations on the same fleet.
+
+[maintenance.costs]
+service = 1.0               # A: per occupied bay-cycle.
+downtime = 2.0              # B: per down aircraft-cycle.
+failure = 10.0              # C: additional charge per failure.
+idle = 0.25                 # D: per idle bay-cycle.
+setup = 0.0                 # Optional flat charge per job started.
+
+# Exploratory grid on the existing validation fleet, analyzed separately by policy.
+[maintenance.search]
+bays = [5, 7, 10, 12, 15]
+regular_percents = [60, 70, 80, 90]
+regular_risks = [0.10, 0.25, 0.40, 0.55]
+urgent_risks = [0.50, 0.65, 0.80, 0.95]
+output_dir = ".cmapss-data/maintenance-sweep"
