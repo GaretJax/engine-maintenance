@@ -1245,12 +1245,12 @@ export const SCIENCE_TOPICS: HelpRegistry = {
     title: "Dispatch order rules",
     area: "Caveats & method",
     tab: "caveats",
-    reading: ["scipy-milp", "dejonge2020"],
+    reading: ["dejonge2020"],
     summary: "The exact order in which the simulated shop handles events and fills bays each cycle. Small rule changes here can change every replay result.",
     read: [
       "Order per cycle: completions → observed failures → (high-risk policies) immediate grounding → on dispatch cycles: grounded jobs, then ordinary preventive, then failed jobs.",
       "Batch dispatches only at cycle 0 and every review; rolling and optimized can start work on any cycle before the end.",
-      "Optimized dispatch uses SciPy `milp` on expected savings under a spend cap. It sees only current probabilities, not future sensors, durations or failure times.",
+      "Optimized dispatch starts the engines with the highest positive expected saving, up to the free regular bays and the spend cap. Every engine has the same expected planned-job cost, so this is a risk cutoff (planned-job cost / failure cost) with a cap on starts, computed by sorting. It sees only current probabilities, not future sensors, durations or failure times.",
     ],
     caveats: ["These rules are fixed scenario assumptions, not choices made by the resource sweep."],
     related: ["concept.replay", "concept.references"],
@@ -1298,7 +1298,7 @@ export const SCIENCE_TOPICS: HelpRegistry = {
     source: ["`engine-maintenance export-web`: risk and RUL arrays (6 × 303 × 132), fleet, sensor histories, report tables and duration draws."],
     method: [
       "Replay: a TypeScript port of the Python simulator, including NumPy's PCG64 streams for paired durations and the random-slots lottery.",
-      "Optimized dispatch: reproduces the SciPy MILP answer. Hindsight LP: HiGHS compiled to WebAssembly, run in a worker.",
+      "Optimized dispatch: the same starts as the CLI, found by sorting (the CLI calls SciPy `milp` when not all engines fit and gets the same answer). Hindsight LP: HiGHS compiled to WebAssembly, run in a worker.",
     ],
     read: ["The CLI snapshot tab re-checks all 570 default runs on demand."],
     caveats: ["Models are never retrained or run in the browser, so changing the risk horizon or sensor window is not possible here."],

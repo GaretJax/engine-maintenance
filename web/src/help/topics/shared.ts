@@ -101,7 +101,7 @@ export const SHARED_TOPICS: HelpRegistry = {
     tab: "caveats",
   },
   "concept.hindsight": {
-    reading: ["huangfu2018", "highs", "scipy-milp"],
+    reading: ["huangfu2018", "highs"],
     title: "Hindsight cost lower bound",
     area: "Concepts",
     summary:
@@ -145,7 +145,7 @@ export const SHARED_TOPICS: HelpRegistry = {
     summary:
       "How the maintenance shop operates. **Step ①** holds the fixed part: **when** work may start (service schedule) and the replay assumptions. Together with the prices it is a view of reality that is never optimized or compared across. **Step ③** holds the policy you compare: **how** preventive work is chosen (preventive dispatch) and **who may use which bay** (bay reservation), next to the shop-floor parameters.",
     method: [
-      "**Nine policies.** Service schedule × preventive dispatch gives three ways of working (*Batch reviews + Risk threshold*, *Rolling + Risk threshold*, *Rolling + Optimized (MILP)*; batch with optimized dispatch does not exist), each with three bay reservations (*Shared*, *For failures*, *For high risk*).",
+      "**Nine policies.** Service schedule × preventive dispatch gives three ways of working (*Batch reviews + Risk threshold*, *Rolling + Risk threshold*, *Rolling + Optimized*; batch with optimized dispatch does not exist), each with three bay reservations (*Shared*, *For failures*, *For high risk*).",
       "**Every cycle, in this order:** finished jobs release their bay and the aircraft returns to service; operating engines that reach their recorded end of life fail; under *For high risk*, operating engines whose forecast risk is at or above the **grounding threshold** are grounded (taken out of service before they fail); then, on dispatch cycles, bays are filled: grounded engines first, then preventive starts, then failed engines; finally every aircraft-cycle and bay-cycle is counted.",
       "**Dispatch cycles:** every cycle under *Rolling*; only every review interval (5 cycles) under *Batch reviews*. Between reviews nothing starts, even if bays are free.",
       "**Queue order:** grounded engines by highest risk at grounding; preventive candidates by highest current risk (threshold) or highest expected saving (optimized); failed engines by earliest failure.",
@@ -177,7 +177,7 @@ export const SHARED_TOPICS: HelpRegistry = {
     ],
     caveats: [
       "The schedule is part of the shop-floor model (step ①): it is held fixed in every comparison.",
-      "*Optimized (MILP)* dispatch needs rolling starts, so under *Batch reviews* only *Risk threshold* is offered; switching to Batch reviews also switches dispatch to the threshold rule.",
+      "*Optimized* dispatch needs rolling starts, so under *Batch reviews* only *Risk threshold* is offered; switching to Batch reviews also switches dispatch to the threshold rule.",
     ],
     related: ["sidebar.shopfloor", "sidebar.dispatch", "dashboard.capacity"],
   },
@@ -188,7 +188,7 @@ export const SHARED_TOPICS: HelpRegistry = {
     summary: "How the shop chooses which operating engines to service before they fail. Failed and grounded engines are handled separately and never compete with this choice.",
     method: [
       "**Risk threshold**: every operating engine whose calibrated 30-cycle failure probability is at or above the **preventive threshold** is a candidate; free regular bays are filled highest risk first. The spend cap is ignored.",
-      "**Optimized (MILP)**: for each operating engine, expected saving = probability × (failure price + service price × mean corrective job length) − service price × mean preventive job length. Engines with a positive saving are started, highest saving first, up to the free regular bays and the **spend cap** (estimated preventive spend per dispatch). The preventive threshold is ignored; the grounding threshold still applies under *For high risk*.",
+      "**Optimized**: for each operating engine, expected saving = probability × (failure price + service price × mean corrective job length) − service price × mean preventive job length. Engines with a positive saving are started, highest saving first, up to the free regular bays and the **spend cap** (estimated preventive spend per dispatch). The preventive threshold is ignored; the grounding threshold still applies under *For high risk*.",
     ],
     read: [
       "With snapshot prices a preventive job is worth starting when the probability exceeds about 6.8 / 23.4 ≈ 29%; the threshold rule instead starts anything above your threshold (10% by default) while bays are free.",
@@ -200,7 +200,7 @@ export const SHARED_TOPICS: HelpRegistry = {
       "It counts only the service and failure prices: downtime, setup and idle prices are charged in the result but ignored when choosing. Counting a planned job's downtime would raise the break-even risk, but would not remove the short-sightedness.",
       "So it is not a cost optimum: a well-set risk threshold can cost less. Example with snapshot prices, 7 bays (4 regular), reference forest: threshold 92% costs 1,545, Optimized 1,890 (the same as a 30% threshold), with 1.1 failures in both.",
       "Hidden in the Simple view for these reasons.",
-      "The library solves a 0/1 MILP with HiGHS; in the browser the same optimum is found exactly because all preventive cost estimates are equal.",
+      "No MILP solver is needed: every engine has the same expected planned-job cost (actual job lengths vary but are unknown when deciding), so the spend cap is just a limit on the number of starts and the best choice is the highest-risk engines above the break-even risk, at most min(free regular bays, ⌊spend cap / planned-job cost⌋) of them. The Python CLI calls SciPy `milp` in that capped case and gets the same answer.",
     ],
     related: ["sidebar.shopfloor", "sidebar.parameters", "sidebar.financial", "concept.risk"],
   },
@@ -264,7 +264,7 @@ export const SHARED_TOPICS: HelpRegistry = {
       "**Regular bays (rest reserved)**: *For failures* and *For high risk* only. Preventive work may use regular bays only; failed and grounded engines take reserved bays first, then any free regular bay. The label shows regular / reserved.",
       "**Preventive threshold (risk ≥)**: *Risk threshold* dispatch only; an operating engine becomes a preventive candidate at this 30-cycle failure probability. It can never exceed the grounding threshold.",
       "**Grounding threshold (risk ≥)**: *For high risk* only; at this risk an operating engine is grounded at once and queued ahead of everything else.",
-      "**Preventive spend cap / dispatch**: *Optimized (MILP)* only; the estimated preventive spend (service price × mean preventive job length per start) allowed in one dispatch; tick *unlimited* to remove it.",
+      "**Preventive spend cap / dispatch**: *Optimized* only; the estimated preventive spend (service price × mean preventive job length per start) allowed in one dispatch; tick *unlimited* to remove it.",
     ],
     read: ["Snapshot values: 10 bays, 7 regular / 3 reserved, 10% preventive, 50% grounding, cap 60."],
     caveats: [

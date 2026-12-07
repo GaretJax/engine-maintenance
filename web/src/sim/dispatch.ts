@@ -2,11 +2,12 @@
  * Causal optimized dispatch: choose ordinary preventive starts that maximize
  * expected avoided cost within free regular bays and an estimated spending cap.
  *
- * Port of `choose_preventive_starts`. The Python code solves a 0/1 MILP with
- * SciPy; when every preventive estimate is equal (always the case in the
- * replay) the optimum is the stable highest-gain prefix of maximal feasible
- * size, which is what the Python code returns too. Unequal costs fall back to
- * an exact branch-and-bound knapsack.
+ * Port of `choose_preventive_starts`. The Python code calls SciPy `milp` when
+ * the positive-gain engines do not all fit, but every preventive estimate is
+ * equal (always the case in the replay), so the optimum is the stable
+ * highest-gain prefix of maximal feasible size: a sort, no solver. That is
+ * what both versions return. Unequal costs (never produced by the simulator)
+ * fall back to an exact branch-and-bound knapsack.
  */
 
 /** NumPy's pairwise summation (used by `ndarray.sum`) for bit-faithful totals. */

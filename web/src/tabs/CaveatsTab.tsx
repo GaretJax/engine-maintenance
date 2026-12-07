@@ -302,9 +302,9 @@ export function CaveatsTab() {
             </Step>
             <Step n={2} title="Simulated live, in TypeScript">
               The maintenance replay is an exact TypeScript port of the Python simulator, including NumPy&apos;s PCG64 generator and{" "}
-              <code>integers</code>/<code>permutation</code> streams for paired durations and the random-slots lottery. Optimized dispatch reproduces
-              the SciPy MILP&apos;s answer exactly (the stable highest-gain feasible prefix, with an exact branch-and-bound fallback for unequal
-              costs). The hindsight LP is solved with the HiGHS solver compiled to WebAssembly, in a worker.
+              <code>integers</code>/<code>permutation</code> streams for paired durations and the random-slots lottery. Optimized dispatch makes the
+              same starts as the CLI: every engine has the same expected planned-job cost, so the best choice is the highest-saving engines that
+              fit, found by sorting (an exact branch-and-bound would cover unequal costs, which never occur). The hindsight LP is solved with the HiGHS solver compiled to WebAssembly, in a worker.
             </Step>
             <Step n={3} title="Equivalence is tested">
               An automated test reproduces all 570 runs of <code>maintenance_runs</code>, the replication-1 job log bay by bay, all 7,760 sweep runs

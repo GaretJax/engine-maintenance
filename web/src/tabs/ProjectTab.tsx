@@ -119,7 +119,7 @@ const MAPPING: { plan: string; here: ReactNode; status: Status; tab?: TabId }[] 
   },
   {
     plan: "Binary selection minimizing expected maintenance, failure and unavailability costs, with slot and budget constraints",
-    here: "Optimized (MILP) preventive dispatch: 0/1 start decisions by expected saving, limited by free bays and a spend cap per dispatch. Risk-threshold dispatch and bays reserved for failures are the alternatives.",
+    here: "Optimized preventive dispatch: start or defer each engine by expected saving, limited by free bays and a spend cap per dispatch. Because every engine has the same expected planned-job cost, this reduces to a risk cutoff with a cap on starts, so no MILP solver is needed. Risk-threshold dispatch and bays reserved for failures are the alternatives.",
     status: "done",
     tab: "studio",
   },

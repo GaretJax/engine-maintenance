@@ -33,7 +33,7 @@ export const RESERVATION_SHORT: Record<Reservation, string> = {
   reserved_risk: "For high risk",
 };
 export const SCHEDULE_LABELS: Record<Schedule, string> = { batch: "Batch reviews", rolling: "Rolling" };
-export const DISPATCH_LABELS: Record<Dispatch, string> = { threshold: "Risk threshold", optimized: "Optimized (MILP)" };
+export const DISPATCH_LABELS: Record<Dispatch, string> = { threshold: "Risk threshold", optimized: "Optimized" };
 
 /** The comparable part of a policy: preventive dispatch and bay reservation, without the schedule. */
 export function policyChoiceLabel(policy: string): string {
